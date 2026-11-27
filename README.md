@@ -1,3 +1,4 @@
+
 # Nexora
 
 **A Full-Stack Project Management and Team Collaboration Platform**
@@ -9,6 +10,7 @@ It provides workspace-based collaboration with role-based access control, task m
 ## Features
 
 ### Authentication and Workspaces
+
 - Supabase authentication with email sign-up and sign-in.
 - Secure session management and password recovery.
 - Workspace creation and membership.
@@ -17,6 +19,7 @@ It provides workspace-based collaboration with role-based access control, task m
 - Invitation listing, resend, and revocation.
 
 ### Project and Task Management
+
 - Create and manage projects inside workspaces.
 - Create, edit, and delete tasks.
 - Task statuses: TODO, IN_PROGRESS, and DONE.
@@ -27,12 +30,14 @@ It provides workspace-based collaboration with role-based access control, task m
 - Reusable workspace labels with custom colors.
 
 ### Multiple Project Views
+
 - **Board View:** Organize tasks by status.
 - **List View:** View and manage tasks in a structured list.
 - **Calendar View:** Visualize tasks by due date.
 - **Overview View:** Access project overview information.
 
 ### Collaboration
+
 - Task comments with author-based editing and deletion permissions.
 - Task activity history.
 - In-app notifications for:
@@ -44,10 +49,14 @@ It provides workspace-based collaboration with role-based access control, task m
 - Task navigation from notification items when the task is available in the selected project.
 
 ### Engineering
+
 - Feature-oriented backend architecture.
 - Protected REST API endpoints.
 - Workspace-scoped authorization.
 - Prisma database migrations.
+- Reusable Zod request-body validation middleware across applicable API routes.
+- Consistent API success and error response formats.
+- Frontend API clients that read standardized error messages with backward-compatible fallbacks.
 - Automated backend tests using Vitest and Supertest.
 
 ## Technology Stack
@@ -62,7 +71,7 @@ It provides workspace-based collaboration with role-based access control, task m
 | ORM | Prisma 7 |
 | Database Adapter | Prisma PostgreSQL Adapter |
 | Validation | Zod |
-| Caching / Performance | Redis |
+| Caching / Performance | Planned: Redis (not yet integrated) |
 | Testing | Vitest, Supertest |
 | Version Control | Git, GitHub |
 
@@ -143,6 +152,7 @@ Nexora/
 │       │   ├── workspaces/
 │       │   └── notifications/
 │       ├── routes/
+│       ├── utils/
 │       ├── test/
 │       └── generated/
 │
@@ -271,6 +281,32 @@ The frontend normally runs at:
 http://localhost:5173
 ```
 
+## API Response Format
+
+Successful API responses include `success: true` and keep their resource fields at the top level.
+
+Example:
+
+```json
+{
+  "success": true,
+  "task": {
+    "id": "task-id"
+  }
+}
+```
+
+Error responses use a consistent `success: false` and `message` shape:
+
+```json
+{
+  "success": false,
+  "message": "You cannot access this task"
+}
+```
+
+Request bodies are validated on the backend with reusable Zod validation middleware. The frontend API clients read the standardized `message` field and retain a fallback for legacy `error` responses during migration.
+
 ## API Endpoints
 
 All protected endpoints require a valid Supabase Bearer access token.
@@ -374,6 +410,7 @@ Upcoming development priorities include:
 - Role changes and member removal.
 - Real-time collaboration.
 - Improved accessibility and responsive design.
+- Loading, empty, and error-state improvements.
 - Day Mode contrast improvements.
 - Timeline and sprint planning.
 - Issue tracking.

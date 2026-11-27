@@ -1,3 +1,4 @@
+
 # Nexora — Product Roadmap
 
 ## 1. Product Overview
@@ -34,6 +35,9 @@ The platform provides workspace-based collaboration with task management, role-b
 - [x] Notification dropdown integrated into the application header.
 - [x] Backend unit and integration tests for implemented functionality.
 - [x] Frontend and backend production builds verified.
+- [x] Reusable Zod request-body validation middleware applied across applicable API routes.
+- [x] Centralized API response helpers with consistent success and error formats across middleware and route handlers.
+- [x] Frontend API clients updated to read standardized error messages with backward-compatible fallbacks.
 
 ## 3. Technology Stack
 
@@ -46,7 +50,7 @@ The platform provides workspace-based collaboration with task management, role-b
 | Authentication | Supabase Auth |
 | ORM | Prisma 7 with PostgreSQL driver adapter |
 | Validation | Zod |
-| Caching / Performance | Redis |
+| Caching / Performance | Planned: Redis (not yet integrated) |
 | Testing | Vitest, Supertest |
 | Version Control | Git, GitHub |
 
@@ -90,7 +94,9 @@ Remaining improvements:
 
 **Status: In progress**
 
-- [ ] Improve API error handling and response consistency.
+- [x] Add reusable Zod request-body validation and apply it across applicable API routes.
+- [x] Standardize API success and error response formats across backend middleware and route handlers.
+- [x] Update frontend API clients to read standardized error messages while retaining backward compatibility.
 - [ ] Add server-side task sorting and pagination where needed.
 - [ ] Improve keyboard navigation and accessibility.
 - [ ] Improve mobile and responsive layouts.
@@ -169,6 +175,6 @@ Remaining improvements:
 
 ## 6. Current Development Priority
 
-The next development focus is **Reliability and Product Quality**, followed by advanced project planning.
+The next development focus within **Reliability and Product Quality** is accessibility, responsive layouts, Day Mode contrast, improved loading and error states, authorization edge-case review, and end-to-end browser testing. API validation and response standardization are complete.
 
 The core collaboration foundation is in place. Future work should improve the existing product before adding large integrations or AI features.
