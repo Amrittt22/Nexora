@@ -1,3 +1,4 @@
+
 import { Router } from 'express'
 import { requireAuth } from '../middleware/auth.middleware.js'
 import {
@@ -12,73 +13,84 @@ import {
   setTaskLabelsSchema,
   setTaskAssigneesSchema,
   updateTaskSchema,
-  
 } from '../modules/tasks/task.schemas.js'
 import { validateBody } from '../middleware/validate.middleware.js'
+import {
+  sendError,
+  sendSuccess,
+} from '../utils/api-response.js'
 
 const taskUpdateRouter = Router()
 
-taskUpdateRouter.patch('/:taskId', requireAuth, validateBody(updateTaskSchema), async (request, response) => {
-  const taskId = request.params.taskId
+taskUpdateRouter.patch(
+  '/:taskId',
+  requireAuth,
+  validateBody(updateTaskSchema),
+  async (request, response) => {
+    const taskId = request.params.taskId
 
-  if (typeof taskId !== 'string') {
-    response.status(400).json({ error: 'A valid task ID is required' })
-    return
-  }
-
-  
-  try {
-    const task = await updateTask(
-      taskId,
-      response.locals.authUser.id,
-      request.body,
-    )
-
-    if (!task) {
-      response.status(403).json({ error: 'You cannot access this task' })
+    if (typeof taskId !== 'string') {
+      sendError(response, 400, 'A valid task ID is required')
       return
     }
 
-    response.status(200).json({ task })
-  } catch (error) {
-    console.error('Task update failed:', error)
-    response.status(500).json({ error: 'Unable to update task' })
-  }
-})
+    try {
+      const task = await updateTask(
+        taskId,
+        response.locals.authUser.id,
+        request.body,
+      )
 
-taskUpdateRouter.put('/:taskId/labels', requireAuth, validateBody(setTaskLabelsSchema), async (request, response) => {
-  const taskId = request.params.taskId
+      if (!task) {
+        sendError(response, 403, 'You cannot access this task')
+        return
+      }
 
-  if (typeof taskId !== 'string') {
-    response.status(400).json({ error: 'A valid task ID is required' })
-    return
-  }
+      sendSuccess(response, 200, { task })
+    } catch (error) {
+      console.error('Task update failed:', error)
+      sendError(response, 500, 'Unable to update task')
+    }
+  },
+)
 
- 
+taskUpdateRouter.put(
+  '/:taskId/labels',
+  requireAuth,
+  validateBody(setTaskLabelsSchema),
+  async (request, response) => {
+    const taskId = request.params.taskId
 
-  try {
-    const task = await setTaskLabels(
-      taskId,
-      response.locals.authUser.id,
-      request.body.labelIds,
-    )
-
-    if (!task) {
-      response.status(403).json({ error: 'You cannot access this task' })
+    if (typeof taskId !== 'string') {
+      sendError(response, 400, 'A valid task ID is required')
       return
     }
 
-    response.status(200).json({ task })
-  } catch (error) {
-    if (error instanceof InvalidTaskLabelsError) {
-      response.status(400).json({ error: error.message })
-      return
-    }
+    try {
+      const task = await setTaskLabels(
+        taskId,
+        response.locals.authUser.id,
+        request.body.labelIds,
+      )
 
-    console.error('Task label update failed:', error)
-    response.status(500).json({ error: 'Unable to update task labels' })
-  }
-})
+      if (!task) {
+        sendError(response, 403, 'You cannot access this task')
+        return
+      }
+
+      sendSuccess(response, 200, { task })
+    } catch (error) {
+      if (error instanceof InvalidTaskLabelsError) {
+        sendError(response, 400, error.message)
+        return
+      }
+
+      console.error('Task label update failed:', error)
+      sendError(response, 500, 'Unable to update task labels')
+    }
+  },
+)
+
 taskUpdateRouter.put(
   '/:taskId/assignees',
   requireAuth,
@@ -87,11 +99,10 @@ taskUpdateRouter.put(
     const taskId = request.params.taskId
 
     if (typeof taskId !== 'string') {
-      response.status(400).json({ error: 'A valid task ID is required' })
+      sendError(response, 400, 'A valid task ID is required')
       return
     }
 
-   
     try {
       const task = await setTaskAssignees(
         taskId,
@@ -100,47 +111,51 @@ taskUpdateRouter.put(
       )
 
       if (!task) {
-        response.status(403).json({
-          error: 'You cannot access this task',
-        })
+        sendError(response, 403, 'You cannot access this task')
         return
       }
 
-      response.status(200).json({ task })
+      sendSuccess(response, 200, { task })
     } catch (error) {
       if (error instanceof InvalidTaskAssigneesError) {
-        response.status(400).json({ error: error.message })
+        sendError(response, 400, error.message)
         return
       }
 
       console.error('Task assignee update failed:', error)
-      response.status(500).json({
-        error: 'Unable to update task assignees',
-      })
+      sendError(response, 500, 'Unable to update task assignees')
     }
   },
 )
-taskUpdateRouter.delete('/:taskId', requireAuth, async (request, response) => {
-  const taskId = request.params.taskId
 
-  if (typeof taskId !== 'string') {
-    response.status(400).json({ error: 'A valid task ID is required' })
-    return
-  }
+taskUpdateRouter.delete(
+  '/:taskId',
+  requireAuth,
+  async (request, response) => {
+    const taskId = request.params.taskId
 
-  try {
-    const deleted = await deleteTask(taskId, response.locals.authUser.id)
-
-    if (!deleted) {
-      response.status(403).json({ error: 'You cannot access this task' })
+    if (typeof taskId !== 'string') {
+      sendError(response, 400, 'A valid task ID is required')
       return
     }
 
-    response.status(200).json({ success: true })
-  } catch (error) {
-    console.error('Task deletion failed:', error)
-    response.status(500).json({ error: 'Unable to delete task' })
-  }
-})
+    try {
+      const deleted = await deleteTask(
+        taskId,
+        response.locals.authUser.id,
+      )
+
+      if (!deleted) {
+        sendError(response, 403, 'You cannot access this task')
+        return
+      }
+
+      sendSuccess(response, 200)
+    } catch (error) {
+      console.error('Task deletion failed:', error)
+      sendError(response, 500, 'Unable to delete task')
+    }
+  },
+)
 
 export default taskUpdateRouter

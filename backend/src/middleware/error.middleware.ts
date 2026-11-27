@@ -1,5 +1,5 @@
-
 import type { ErrorRequestHandler, RequestHandler } from 'express'
+import { sendError } from '../utils/api-response.js'
 
 export class AppError extends Error {
   constructor(
@@ -13,9 +13,11 @@ export class AppError extends Error {
 }
 
 export const notFoundHandler: RequestHandler = (req, res) => {
-  res.status(404).json({
-    message: `Route not found: ${req.method} ${req.originalUrl}`,
-  })
+  sendError(
+    res,
+    404,
+    `Route not found: ${req.method} ${req.originalUrl}`,
+  )
 }
 
 export const errorHandler: ErrorRequestHandler = (
@@ -49,7 +51,5 @@ export const errorHandler: ErrorRequestHandler = (
     console.error('[API Error]', error)
   }
 
-  res.status(statusCode).json({
-    message,
-  })
+  sendError(res, statusCode, message)
 }

@@ -1,6 +1,11 @@
+
 import { Router } from 'express'
 import { prisma } from '../config/prisma.js'
 import { requireAuth } from '../middleware/auth.middleware.js'
+import {
+  sendError,
+  sendSuccess,
+} from '../utils/api-response.js'
 
 const authRouter = Router()
 
@@ -20,14 +25,14 @@ authRouter.get('/me', requireAuth, async (_request, response) => {
     })
 
     if (!user) {
-      response.status(404).json({ error: 'User profile not found' })
+      sendError(response, 404, 'User profile not found')
       return
     }
 
-    response.json({ user })
+    sendSuccess(response, 200, { user })
   } catch (error) {
     console.error('Failed to fetch user profile:', error)
-    response.status(500).json({ error: 'Unable to fetch user profile' })
+    sendError(response, 500, 'Unable to fetch user profile')
   }
 })
 

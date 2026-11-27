@@ -9,6 +9,7 @@ type BackendUser = {
 type CurrentUserResponse = {
   user?: BackendUser
   error?: string
+  message?: string
 }
 
 export async function fetchCurrentUserFromBackend(): Promise<BackendUser> {
@@ -39,7 +40,7 @@ export async function fetchCurrentUserFromBackend(): Promise<BackendUser> {
   const result = (await response.json()) as CurrentUserResponse
 
   if (!response.ok) {
-    throw new Error(result.error ?? `Backend request failed (${response.status})`)
+    throw new Error(result.message ?? result.error ?? `Backend request failed (${response.status})`)
   }
 
   if (!result.user) {
@@ -60,6 +61,7 @@ export type Workspace = {
 type CreateWorkspaceResponse = {
   workspace?: Workspace
   error?: string
+  message?: string
 }
 
 export async function createWorkspaceInBackend(name: string): Promise<Workspace> {
@@ -93,7 +95,7 @@ export async function createWorkspaceInBackend(name: string): Promise<Workspace>
   const result = (await response.json()) as CreateWorkspaceResponse
 
   if (!response.ok) {
-    throw new Error(result.error ?? `Workspace request failed (${response.status})`)
+    throw new Error(result.message ?? result.error ?? `Workspace request failed (${response.status})`)
   }
 
   if (!result.workspace) {
@@ -106,6 +108,7 @@ export async function createWorkspaceInBackend(name: string): Promise<Workspace>
 type WorkspaceListResponse = {
   workspaces?: Workspace[]
   error?: string
+  message?: string
 }
 
 export async function fetchWorkspacesFromBackend(): Promise<Workspace[]> {
@@ -136,7 +139,7 @@ export async function fetchWorkspacesFromBackend(): Promise<Workspace[]> {
   const result = (await response.json()) as WorkspaceListResponse
 
   if (!response.ok) {
-    throw new Error(result.error ?? `Workspace request failed (${response.status})`)
+    throw new Error(result.message ?? result.error ?? `Workspace request failed (${response.status})`)
   }
 
   return result.workspaces ?? []

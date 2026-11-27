@@ -1,3 +1,4 @@
+
 import { Router } from 'express'
 import { requireAuth } from '../middleware/auth.middleware.js'
 import {
@@ -30,6 +31,10 @@ import {
   revokeWorkspaceInvite,
   WorkspaceInviteRevocationError,
 } from '../modules/workspaces/workspace-invite.service.js'
+import {
+  sendError,
+  sendSuccess,
+} from '../utils/api-response.js'
 
 const workspaceRouter = Router()
 
@@ -38,31 +43,34 @@ workspaceRouter.get('/', requireAuth, async (_request, response) => {
 
   try {
     const workspaces = await listWorkspacesForUser(authUser.id)
-    response.status(200).json({ workspaces })
+    sendSuccess(response, 200, { workspaces })
   } catch (error) {
     console.error('Workspace listing failed:', error)
-    response.status(500).json({ error: 'Unable to load workspaces' })
+    sendError(response, 500, 'Unable to load workspaces')
   }
 })
 
-workspaceRouter.post('/', requireAuth, validateBody(createWorkspaceSchema), async (request, response) => {
+workspaceRouter.post(
+  '/',
+  requireAuth,
+  validateBody(createWorkspaceSchema),
+  async (request, response) => {
+    const authUser = response.locals.authUser
 
-  const authUser = response.locals.authUser
+    if (!authUser.email) {
+      sendError(response, 400, 'Your account needs an email address')
+      return
+    }
 
-  if (!authUser.email) {
-    response.status(400).json({ error: 'Your account needs an email address' })
-    return
-  }
-
-  try {
-    const workspace = await createWorkspace(request.body, authUser)
-
-    response.status(201).json({ workspace })
-  } catch (error) {
-    console.error('Workspace creation failed:', error)
-    response.status(500).json({ error: 'Unable to create workspace' })
-  }
-})
+    try {
+      const workspace = await createWorkspace(request.body, authUser)
+      sendSuccess(response, 201, { workspace })
+    } catch (error) {
+      console.error('Workspace creation failed:', error)
+      sendError(response, 500, 'Unable to create workspace')
+    }
+  },
+)
 
 workspaceRouter.get(
   '/:workspaceId/members',
@@ -71,9 +79,7 @@ workspaceRouter.get(
     const workspaceId = request.params.workspaceId
 
     if (typeof workspaceId !== 'string') {
-      response.status(400).json({
-        error: 'A valid workspace ID is required',
-      })
+      sendError(response, 400, 'A valid workspace ID is required')
       return
     }
 
@@ -84,18 +90,18 @@ workspaceRouter.get(
       )
 
       if (!members) {
-        response.status(403).json({
-          error: 'You are not a member of this workspace',
-        })
+        sendError(
+          response,
+          403,
+          'You are not a member of this workspace',
+        )
         return
       }
 
-      response.status(200).json({ members })
+      sendSuccess(response, 200, { members })
     } catch (error) {
       console.error('Workspace member listing failed:', error)
-      response.status(500).json({
-        error: 'Unable to load workspace members',
-      })
+      sendError(response, 500, 'Unable to load workspace members')
     }
   },
 )
@@ -111,13 +117,13 @@ workspaceRouter.patch(
       typeof workspaceId !== 'string' ||
       typeof userId !== 'string'
     ) {
-      response.status(400).json({
-        error: 'A valid workspace ID and user ID are required',
-      })
+      sendError(
+        response,
+        400,
+        'A valid workspace ID and user ID are required',
+      )
       return
     }
-
-
 
     try {
       const member = await updateWorkspaceMemberRole(
@@ -127,33 +133,28 @@ workspaceRouter.patch(
         request.body.role,
       )
 
-      response.status(200).json({ member })
+      sendSuccess(response, 200, { member })
     } catch (error) {
       if (error instanceof WorkspaceMemberPermissionError) {
-        response.status(403).json({ error: error.message })
+        sendError(response, 403, error.message)
         return
       }
 
       if (error instanceof WorkspaceOwnerProtectionError) {
-        response.status(403).json({ error: error.message })
+        sendError(response, 403, error.message)
         return
       }
 
       if (error instanceof WorkspaceMemberNotFoundError) {
-        response.status(404).json({ error: error.message })
+        sendError(response, 404, error.message)
         return
       }
 
       console.error('Workspace member role update failed:', error)
-
-      response.status(500).json({
-        error: 'Unable to update workspace member role',
-      })
+      sendError(response, 500, 'Unable to update workspace member role')
     }
   },
 )
-
-
 
 workspaceRouter.delete(
   '/:workspaceId/members/:userId',
@@ -165,9 +166,11 @@ workspaceRouter.delete(
       typeof workspaceId !== 'string' ||
       typeof userId !== 'string'
     ) {
-      response.status(400).json({
-        error: 'A valid workspace ID and user ID are required',
-      })
+      sendError(
+        response,
+        400,
+        'A valid workspace ID and user ID are required',
+      )
       return
     }
 
@@ -178,32 +181,28 @@ workspaceRouter.delete(
         response.locals.authUser.id,
       )
 
-      response.status(200).json({ removed })
+      sendSuccess(response, 200, { removed })
     } catch (error) {
       if (error instanceof WorkspaceMemberPermissionError) {
-        response.status(403).json({ error: error.message })
+        sendError(response, 403, error.message)
         return
       }
 
       if (error instanceof WorkspaceOwnerProtectionError) {
-        response.status(403).json({ error: error.message })
+        sendError(response, 403, error.message)
         return
       }
 
       if (error instanceof WorkspaceMemberNotFoundError) {
-        response.status(404).json({ error: error.message })
+        sendError(response, 404, error.message)
         return
       }
 
       console.error('Workspace member removal failed:', error)
-
-      response.status(500).json({
-        error: 'Unable to remove workspace member',
-      })
+      sendError(response, 500, 'Unable to remove workspace member')
     }
   },
 )
-
 
 workspaceRouter.get(
   '/:workspaceId/invites',
@@ -212,9 +211,7 @@ workspaceRouter.get(
     const workspaceId = request.params.workspaceId
 
     if (typeof workspaceId !== 'string') {
-      response.status(400).json({
-        error: 'A valid workspace ID is required',
-      })
+      sendError(response, 400, 'A valid workspace ID is required')
       return
     }
 
@@ -224,17 +221,15 @@ workspaceRouter.get(
         response.locals.authUser.id,
       )
 
-      response.status(200).json({ invites })
+      sendSuccess(response, 200, { invites })
     } catch (error) {
       if (error instanceof WorkspaceInvitePermissionError) {
-        response.status(403).json({ error: error.message })
+        sendError(response, 403, error.message)
         return
       }
 
       console.error('Workspace invitation listing failed:', error)
-      response.status(500).json({
-        error: 'Unable to load workspace invitations',
-      })
+      sendError(response, 500, 'Unable to load workspace invitations')
     }
   },
 )
@@ -245,10 +240,15 @@ workspaceRouter.delete(
   async (request, response) => {
     const { workspaceId, inviteId } = request.params
 
-    if (typeof workspaceId !== 'string' || typeof inviteId !== 'string') {
-      response.status(400).json({
-        error: 'A valid workspace ID and invitation ID are required',
-      })
+    if (
+      typeof workspaceId !== 'string' ||
+      typeof inviteId !== 'string'
+    ) {
+      sendError(
+        response,
+        400,
+        'A valid workspace ID and invitation ID are required',
+      )
       return
     }
 
@@ -259,27 +259,25 @@ workspaceRouter.delete(
         response.locals.authUser.id,
       )
 
-      response.status(200).json({ invite })
+      sendSuccess(response, 200, { invite })
     } catch (error) {
       if (error instanceof WorkspaceInvitePermissionError) {
-        response.status(403).json({ error: error.message })
+        sendError(response, 403, error.message)
         return
       }
 
       if (error instanceof WorkspaceInviteNotFoundError) {
-        response.status(404).json({ error: error.message })
+        sendError(response, 404, error.message)
         return
       }
 
       if (error instanceof WorkspaceInviteRevocationError) {
-        response.status(400).json({ error: error.message })
+        sendError(response, 400, error.message)
         return
       }
 
       console.error('Workspace invitation revocation failed:', error)
-      response.status(500).json({
-        error: 'Unable to revoke workspace invitation',
-      })
+      sendError(response, 500, 'Unable to revoke workspace invitation')
     }
   },
 )
@@ -292,12 +290,9 @@ workspaceRouter.post(
     const workspaceId = request.params.workspaceId
 
     if (typeof workspaceId !== 'string') {
-      response.status(400).json({
-        error: 'A valid workspace ID is required',
-      })
+      sendError(response, 400, 'A valid workspace ID is required')
       return
     }
-
 
     try {
       const invite = await createWorkspaceInvite(
@@ -308,34 +303,34 @@ workspaceRouter.post(
 
       const delivery = await sendWorkspaceInviteEmail(invite)
 
-      response.status(201).json({ invite, ...delivery })
+      sendSuccess(response, 201, { invite, ...delivery })
     } catch (error) {
       if (error instanceof WorkspaceInvitePermissionError) {
-        response.status(403).json({ error: error.message })
+        sendError(response, 403, error.message)
         return
       }
 
       if (error instanceof WorkspaceInviteRolePermissionError) {
-        response.status(403).json({ error: error.message })
+        sendError(response, 403, error.message)
         return
       }
 
       if (error instanceof WorkspaceInviteAlreadyMemberError) {
-        response.status(400).json({ error: error.message })
+        sendError(response, 400, error.message)
         return
       }
 
       if (error instanceof WorkspaceInviteEmailError) {
-        response.status(502).json({
-          error: `Invitation was saved, but the email could not be sent: ${error.message}`,
-        })
+        sendError(
+          response,
+          502,
+          `Invitation was saved, but the email could not be sent: ${error.message}`,
+        )
         return
       }
 
       console.error('Workspace invitation creation failed:', error)
-      response.status(500).json({
-        error: 'Unable to create workspace invitation',
-      })
+      sendError(response, 500, 'Unable to create workspace invitation')
     }
   },
 )
@@ -347,9 +342,7 @@ workspaceRouter.post(
     const inviteId = request.params.inviteId
 
     if (typeof inviteId !== 'string') {
-      response.status(400).json({
-        error: 'A valid invitation ID is required',
-      })
+      sendError(response, 400, 'A valid invitation ID is required')
       return
     }
 
@@ -359,22 +352,20 @@ workspaceRouter.post(
         response.locals.authUser,
       )
 
-      response.status(200).json({ workspace })
+      sendSuccess(response, 200, { workspace })
     } catch (error) {
       if (error instanceof WorkspaceInviteNotFoundError) {
-        response.status(404).json({ error: error.message })
+        sendError(response, 404, error.message)
         return
       }
 
       if (error instanceof WorkspaceInviteAcceptanceError) {
-        response.status(400).json({ error: error.message })
+        sendError(response, 400, error.message)
         return
       }
 
       console.error('Workspace invitation acceptance failed:', error)
-      response.status(500).json({
-        error: 'Unable to accept workspace invitation',
-      })
+      sendError(response, 500, 'Unable to accept workspace invitation')
     }
   },
 )

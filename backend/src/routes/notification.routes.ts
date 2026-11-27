@@ -7,6 +7,7 @@ import {
   markAllNotificationsAsRead,
 } from '../modules/notifications/notification.service.js'
 import { requireAuth } from '../middleware/auth.middleware.js'
+import { sendError, sendSuccess } from '../utils/api-response.js'
 
 const notificationRouter = Router()
 
@@ -21,31 +22,31 @@ notificationRouter.get('/', async (req, res, next) => {
 
     const result = await getNotifications(userId, page, limit)
 
-    res.status(200).json(result)
+    sendSuccess(res, 200, result)
   } catch (error) {
     next(error)
   }
 })
 
-notificationRouter.get('/unread-count', async (req, res, next) => {
+notificationRouter.get('/unread-count', async (_req, res, next) => {
   try {
     const count = await getUnreadNotificationCount(
       res.locals.authUser.id,
     )
 
-    res.status(200).json({ count })
+    sendSuccess(res, 200, { count })
   } catch (error) {
     next(error)
   }
 })
 
-notificationRouter.patch('/read-all', async (req, res, next) => {
+notificationRouter.patch('/read-all', async (_req, res, next) => {
   try {
     const count = await markAllNotificationsAsRead(
       res.locals.authUser.id,
     )
 
-    res.status(200).json({
+    sendSuccess(res, 200, {
       message: 'All notifications marked as read',
       count,
     })
@@ -62,11 +63,11 @@ notificationRouter.patch('/:id/read', async (req, res, next) => {
     )
 
     if (!updated) {
-      res.status(404).json({ error: 'Notification not found' })
+      sendError(res, 404, 'Notification not found')
       return
     }
 
-    res.status(200).json({
+    sendSuccess(res, 200, {
       message: 'Notification marked as read',
     })
   } catch (error) {

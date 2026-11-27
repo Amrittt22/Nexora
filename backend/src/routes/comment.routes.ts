@@ -1,3 +1,4 @@
+
 import { Router } from 'express'
 import { requireAuth } from '../middleware/auth.middleware.js'
 import {
@@ -11,6 +12,10 @@ import {
   createCommentSchema,
   updateCommentSchema,
 } from '../modules/tasks/comment.schemas.js'
+import {
+  sendError,
+  sendSuccess,
+} from '../utils/api-response.js'
 
 const commentRouter = Router()
 
@@ -22,7 +27,7 @@ commentRouter.get(
     const taskId = request.params.taskId
 
     if (typeof taskId !== 'string') {
-      response.status(400).json({ error: 'A valid task ID is required' })
+      sendError(response, 400, 'A valid task ID is required')
       return
     }
 
@@ -33,14 +38,14 @@ commentRouter.get(
       )
 
       if (!comments) {
-        response.status(403).json({ error: 'You cannot access this task' })
+        sendError(response, 403, 'You cannot access this task')
         return
       }
 
-      response.status(200).json({ comments })
+      sendSuccess(response, 200, { comments })
     } catch (error) {
       console.error('Comment listing failed:', error)
-      response.status(500).json({ error: 'Unable to load comments' })
+      sendError(response, 500, 'Unable to load comments')
     }
   },
 )
@@ -54,7 +59,7 @@ commentRouter.post(
     const taskId = request.params.taskId
 
     if (typeof taskId !== 'string') {
-      response.status(400).json({ error: 'A valid task ID is required' })
+      sendError(response, 400, 'A valid task ID is required')
       return
     }
 
@@ -66,14 +71,14 @@ commentRouter.post(
       )
 
       if (!comment) {
-        response.status(403).json({ error: 'You cannot access this task' })
+        sendError(response, 403, 'You cannot access this task')
         return
       }
 
-      response.status(201).json({ comment })
+      sendSuccess(response, 201, { comment })
     } catch (error) {
       console.error('Comment creation failed:', error)
-      response.status(500).json({ error: 'Unable to create comment' })
+      sendError(response, 500, 'Unable to create comment')
     }
   },
 )
@@ -87,10 +92,9 @@ commentRouter.patch(
     const commentId = request.params.commentId
 
     if (typeof commentId !== 'string') {
-      response.status(400).json({ error: 'A valid comment ID is required' })
+      sendError(response, 400, 'A valid comment ID is required')
       return
     }
-
 
     try {
       const comment = await updateComment(
@@ -100,16 +104,18 @@ commentRouter.patch(
       )
 
       if (!comment) {
-        response.status(404).json({
-          error: 'Comment not found or you cannot edit it',
-        })
+        sendError(
+          response,
+          404,
+          'Comment not found or you cannot edit it',
+        )
         return
       }
 
-      response.status(200).json({ comment })
+      sendSuccess(response, 200, { comment })
     } catch (error) {
       console.error('Comment update failed:', error)
-      response.status(500).json({ error: 'Unable to update comment' })
+      sendError(response, 500, 'Unable to update comment')
     }
   },
 )
@@ -122,7 +128,7 @@ commentRouter.delete(
     const commentId = request.params.commentId
 
     if (typeof commentId !== 'string') {
-      response.status(400).json({ error: 'A valid comment ID is required' })
+      sendError(response, 400, 'A valid comment ID is required')
       return
     }
 
@@ -133,16 +139,20 @@ commentRouter.delete(
       )
 
       if (!deleted) {
-        response.status(404).json({
-          error: 'Comment not found or you cannot delete it',
-        })
+        sendError(
+          response,
+          404,
+          'Comment not found or you cannot delete it',
+        )
         return
       }
 
-      response.status(200).json({ message: 'Comment deleted successfully' })
+      sendSuccess(response, 200, {
+        message: 'Comment deleted successfully',
+      })
     } catch (error) {
       console.error('Comment deletion failed:', error)
-      response.status(500).json({ error: 'Unable to delete comment' })
+      sendError(response, 500, 'Unable to delete comment')
     }
   },
 )
