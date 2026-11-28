@@ -334,7 +334,101 @@ export default function App() {
           <nav className="flex gap-1 overflow-x-auto border-b border-line">{tabs.map(({ label, icon: Icon }) => <button key={label} onClick={() => setActiveTab(label)} className={`flex items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-semibold ${activeTab === label ? 'border-brand text-brand' : 'border-transparent text-quiet'}`}><Icon size={14} />{label}</button>)}</nav>
           {['Board', 'List', 'Calendar'].includes(activeTab) && <TaskFilterBar search={task.search} status={task.status} priority={task.priority} dueDate={task.dueDate} onSearch={task.setSearch} onStatus={task.setStatus} onPriority={task.setPriority} onDueDate={task.setDueDate} onClear={task.clearFilters} />}
           {activeTab === 'Board' && <TaskBoard tasks={task.tasks} loading={task.isLoadingTasks} hasProject={Boolean(workspace.activeProject)} onCreate={() => setTaskModalOpen(true)} onStatus={(id, status) => void updateStatus(id, status)} onEdit={openTaskEditor} onActivity={(selectedTask) => openTaskEditor(selectedTask, 'activity')} />}
-          {activeTab === 'List' && <TaskList tasks={task.tasks} loading={task.isLoadingTasks} hasProject={Boolean(workspace.activeProject)} onEdit={openTaskEditor} onActivity={(selectedTask) => openTaskEditor(selectedTask, 'activity')} />}
+          {activeTab === 'List' && (
+            <TaskList
+              tasks={task.paginatedTasks}
+              loading={task.isLoadingPage}
+              hasProject={Boolean(workspace.activeProject)}
+              onEdit={openTaskEditor}
+              onActivity={(selectedTask) => openTaskEditor(selectedTask, 'activity')}
+            />
+          )}
+          {activeTab === 'List' && workspace.activeProject && (
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3 text-sm text-quiet">
+                <span>
+                  {task.totalTasks === 0
+                    ? 'No tasks'
+                    : `Showing ${(task.page - 1) * task.pageSize + 1}–${Math.min(
+                        task.page * task.pageSize,
+                        task.totalTasks,
+                      )} of ${task.totalTasks}`}
+                </span>
+
+                <select
+                  aria-label="Tasks per page"
+                  value={task.pageSize}
+                  onChange={(event) => {
+                    task.setPageSize(Number(event.target.value))
+                    task.setPage(1)
+                  }}
+                  className="rounded-md border border-line bg-panel px-2 py-1"
+                >
+                  <option value={10}>10 per page</option>
+                  <option value={20}>20 per page</option>
+                  <option value={50}>50 per page</option>
+                  <option value={100}>100 per page</option>
+                </select>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <label className="text-sm text-quiet" htmlFor="task-sort">
+                  Sort:
+                </label>
+
+                <select
+                  id="task-sort"
+                  value={task.sortBy}
+                  onChange={(event) => {
+                    task.setSortBy(event.target.value as typeof task.sortBy)
+                    task.setPage(1)
+                  }}
+                  className="rounded-md border border-line bg-panel px-2 py-1 text-sm"
+                >
+                  <option value="createdAt">Created date</option>
+                  <option value="updatedAt">Updated date</option>
+                  <option value="dueDate">Due date</option>
+                  <option value="title">Title</option>
+                  <option value="priority">Priority</option>
+                </select>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    task.setSortOrder((current) =>
+                      current === 'asc' ? 'desc' : 'asc',
+                    )
+                    task.setPage(1)
+                  }}
+                  className="rounded-md border border-line px-3 py-1 text-sm"
+                >
+                  {task.sortOrder === 'asc' ? 'Ascending ↑' : 'Descending ↓'}
+                </button>
+
+                <button
+                  type="button"
+                  disabled={task.page <= 1 || task.isLoadingPage}
+                  onClick={() => task.setPage((current) => current - 1)}
+                  className="rounded-md border border-line px-3 py-1 text-sm disabled:opacity-40"
+                >
+                  Previous
+                </button>
+
+                <span className="text-sm text-quiet">
+                  {task.page} / {Math.max(1, task.totalPages)}
+                </span>
+
+                <button
+                  type="button"
+                  disabled={task.page >= task.totalPages || task.isLoadingPage}
+                  onClick={() => task.setPage((current) => current + 1)}
+                  className="rounded-md border border-line px-3 py-1 text-sm disabled:opacity-40"
+                >
+                  Next
+                </button>
+              </div>
+            </div>
+          )}
           {activeTab === 'Calendar' && <TaskCalendar tasks={task.tasks} loading={task.isLoadingTasks} hasProject={Boolean(workspace.activeProject)} onEdit={openTaskEditor} />}
           {activeTab === 'Overview' && <Overview tasks={task.allTasks} workspaceName={workspace.activeWorkspace?.name} projects={workspace.projects} activeProjectId={workspace.activeProjectId} loading={task.isLoadingTasks || workspace.isLoadingProjects} onProject={workspace.setActiveProjectId} onCreate={() => setTaskModalOpen(true)} onNewProject={() => workspace.activeWorkspaceId ? setProjectModalOpen(true) : setWorkspaceModalOpen(true)} onBoard={() => setActiveTab('Board')} />}
           {activeTab === 'Members' && (

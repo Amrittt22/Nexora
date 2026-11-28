@@ -15,6 +15,21 @@ export function useTaskData(
   const [status, setStatus] = useState<TaskStatus | 'ALL'>('ALL')
   const [priority, setPriority] = useState<TaskPriority | 'ALL'>('ALL')
   const [dueDate, setDueDate] = useState<DueDateFilter>('ALL')
+  const [paginatedTasks, setPaginatedTasks] = useState<Task[]>([])
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(10)
+  const [sortBy, setSortBy] = useState<
+    'createdAt' | 'updatedAt' | 'dueDate' | 'title' | 'priority'
+  >('createdAt')
+  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc')
+  const [totalPages, setTotalPages] = useState(0)
+  const [totalTasks, setTotalTasks] = useState(0)
+  const [isLoadingPage, setIsLoadingPage] = useState(false)
+  const [paginatedRefreshKey, setPaginatedRefreshKey] = useState(0)
+
+  function refreshPaginatedTasks() {
+    setPaginatedRefreshKey((current) => current + 1)
+  }
 
   useEffect(() => {
     if (!projectId) {
@@ -37,6 +52,95 @@ export function useTaskData(
       cancelled = true
     }
   }, [notify, projectId])
+  useEffect(() => {
+    if (!projectId) {
+      setPaginatedTasks([])
+      setTotalPages(0)
+      setTotalTasks(0)
+      setIsLoadingPage(false)
+      return
+    }
+
+    let cancelled = false
+    const controller = new AbortController()
+
+    async function loadPaginatedTasks() {
+      setIsLoadingPage(true)
+
+      try {
+        const params = new URLSearchParams({
+          page: String(page),
+          limit: String(pageSize),
+          sortBy,
+          order: sortOrder,
+        })
+
+        if (search.trim()) {
+          params.set('search', search.trim())
+        }
+
+        if (status !== 'ALL') {
+          params.set('status', status)
+        }
+
+        if (priority !== 'ALL') {
+          params.set('priority', priority)
+        }
+
+        if (dueDate !== 'ALL') {
+          params.set('dueDate', dueDate)
+        }
+
+        const response = await apiRequest<{
+          tasks: Task[]
+          pagination: {
+            page: number
+            limit: number
+            total: number
+            totalPages: number
+            hasNextPage: boolean
+            hasPreviousPage: boolean
+          }
+        }>(`/api/v1/projects/${projectId}/tasks/paginated?${params.toString()}`, {
+          signal: controller.signal,
+        })
+
+        if (cancelled) return
+
+        setPaginatedTasks(response.tasks)
+        setTotalPages(response.pagination.totalPages)
+        setTotalTasks(response.pagination.total)
+      } catch (error) {
+        if (!cancelled) {
+          setPaginatedTasks([])
+          setTotalPages(0)
+          setTotalTasks(0)
+          notify(error instanceof Error ? error.message : 'Could not load tasks')
+        }
+      } finally {
+        if (!cancelled) setIsLoadingPage(false)
+      }
+    }
+
+    void loadPaginatedTasks()
+
+    return () => {
+      cancelled = true
+      controller.abort()
+    }
+  }, [
+    projectId,
+    page,
+    pageSize,
+    sortBy,
+    sortOrder,
+    search,
+    status,
+    priority,
+    dueDate,
+    paginatedRefreshKey,
+    notify,
+  ])
 
   const filteredTasks = useMemo(() => tasks.filter((task) => {
     const text = `${task.title} ${task.description ?? ''}`.toLowerCase()
@@ -49,6 +153,26 @@ export function useTaskData(
         (dueDate === 'WITHOUT_DUE_DATE' && !task.dueDate))
     )
   }), [dueDate, priority, search, status, tasks])
+
+  function updateSearch(value: string) {
+    setSearch(value)
+    setPage(1)
+  }
+
+  function updateStatus(value: TaskStatus | 'ALL') {
+    setStatus(value)
+    setPage(1)
+  }
+
+  function updatePriority(value: TaskPriority | 'ALL') {
+    setPriority(value)
+    setPage(1)
+  }
+
+  function updateDueDate(value: DueDateFilter) {
+    setDueDate(value)
+    setPage(1)
+  }
 
   async function createTask(input: {
     title: string
@@ -92,6 +216,7 @@ export function useTaskData(
         taskWithLabels = response.task
       }
       setTasks((current) => [taskWithLabels, ...current])
+      refreshPaginatedTasks()
       notify(`Task "${taskWithLabels.title}" created`)
     } finally {
       setIsCreatingTask(false)
@@ -106,6 +231,7 @@ export function useTaskData(
         body: JSON.stringify(input),
       })
       setTasks((current) => current.map((item) => item.id === task.id ? task : item))
+      refreshPaginatedTasks()
       return task
     } finally {
       setIsUpdatingTask(false)
@@ -122,31 +248,34 @@ export function useTaskData(
       },
     )
     setTasks((current) => current.map((item) => item.id === task.id ? task : item))
+    refreshPaginatedTasks()
     return task
   }
-async function setTaskAssignees(
-  taskId: string,
-  userIds: string[],
-) {
-  const { task } = await apiRequest<{ task: Task }>(
-    `/api/v1/tasks/${taskId}/assignees`,
-    {
-      method: 'PUT',
-      body: JSON.stringify({ userIds }),
-    },
-  )
+  async function setTaskAssignees(
+    taskId: string,
+    userIds: string[],
+  ) {
+    const { task } = await apiRequest<{ task: Task }>(
+      `/api/v1/tasks/${taskId}/assignees`,
+      {
+        method: 'PUT',
+        body: JSON.stringify({ userIds }),
+      },
+    )
 
-  setTasks((current) =>
-    current.map((item) => (item.id === task.id ? task : item)),
-  )
+    setTasks((current) =>
+      current.map((item) => (item.id === task.id ? task : item)),
+    )
 
-  return task
-}
+    refreshPaginatedTasks()
+    return task
+  }
   async function deleteTask(task: Task) {
     setIsDeletingTask(true)
     try {
       await apiRequest<{ success: boolean }>(`/api/v1/tasks/${task.id}`, { method: 'DELETE' })
       setTasks((current) => current.filter((item) => item.id !== task.id))
+      refreshPaginatedTasks()
       notify(`Task "${task.title}" deleted`)
     } finally {
       setIsDeletingTask(false)
@@ -164,20 +293,33 @@ async function setTaskAssignees(
     status,
     priority,
     dueDate,
-    setSearch,
-    setStatus,
-    setPriority,
-    setDueDate,
+    setSearch: updateSearch,
+    setStatus: updateStatus,
+    setPriority: updatePriority,
+    setDueDate: updateDueDate,
     clearFilters: () => {
       setSearch('')
       setStatus('ALL')
       setPriority('ALL')
       setDueDate('ALL')
+      setPage(1)
     },
     createTask,
     updateTask,
     setTaskLabels,
     setTaskAssignees,
     deleteTask,
+    paginatedTasks,
+    page,
+    pageSize,
+    sortBy,
+    sortOrder,
+    totalPages,
+    totalTasks,
+    isLoadingPage,
+    setPage,
+    setPageSize,
+    setSortBy,
+    setSortOrder,
   }
 }

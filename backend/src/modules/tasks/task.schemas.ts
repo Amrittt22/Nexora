@@ -66,6 +66,20 @@ export const setTaskAssigneesSchema = z.object({
       'Assignees must be unique',
     ),
 })
+export const listTasksQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(10),
+  sortBy: z
+    .enum(['createdAt', 'updatedAt', 'dueDate', 'title', 'priority'])
+    .default('createdAt'),
+  order: z.enum(['asc', 'desc']).default('desc'),
+  search: z.string().trim().max(200).default(''),
+  status: z.enum(['TODO', 'IN_PROGRESS', 'DONE']).optional(),
+  priority: z.enum(['LOW', 'MEDIUM', 'HIGH']).optional(),
+  dueDate: z.enum(['WITH_DUE_DATE', 'WITHOUT_DUE_DATE']).optional(),
+})
+
+export type ListTasksQuery = z.infer<typeof listTasksQuerySchema>
 
 export type UpdateTaskInput = z.infer<typeof updateTaskSchema>
 

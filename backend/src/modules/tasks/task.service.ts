@@ -2,8 +2,8 @@ import { prisma } from '../../config/prisma.js'
 import type {
   CreateTaskInput,
   UpdateTaskInput,
+  ListTasksQuery,
 } from './task.schemas.js'
-
 const taskFields = {
   id: true,
   title: true,
@@ -92,7 +92,10 @@ async function canAccessProject(projectId: string, userId: string) {
   })
 }
 
-export async function listTasksForProject(projectId: string, userId: string) {
+export async function listTasksForProject(
+  projectId: string,
+  userId: string,
+) {
   const project = await canAccessProject(projectId, userId)
 
   if (!project) {
@@ -107,7 +110,71 @@ export async function listTasksForProject(projectId: string, userId: string) {
 
   return tasks.map(formatTask)
 }
+export async function listTasksPaginated(
+  projectId: string,
+  userId: string,
+  query: ListTasksQuery,
+) {
+  const project = await canAccessProject(projectId, userId)
 
+  if (!project) return null
+
+  const { page, limit, sortBy, order, search, status, priority, dueDate } =
+    query
+  const where = {
+    projectId,
+    ...(status ? { status } : {}),
+    ...(priority ? { priority } : {}),
+    ...(dueDate === 'WITH_DUE_DATE'
+      ? { dueDate: { not: null } }
+      : dueDate === 'WITHOUT_DUE_DATE'
+        ? { dueDate: null }
+        : {}),
+    ...(search
+      ? {
+          OR: [
+            {
+              title: {
+                contains: search,
+                mode: 'insensitive' as const,
+              },
+            },
+            {
+              description: {
+                contains: search,
+                mode: 'insensitive' as const,
+              },
+            },
+          ],
+        }
+      : {}),
+  }
+
+  const [tasks, total] = await prisma.$transaction([
+    prisma.task.findMany({
+      where,
+      orderBy: { [sortBy]: order },
+      skip: (page - 1) * limit,
+      take: limit,
+      select: taskFields,
+    }),
+    prisma.task.count({ where }),
+  ])
+
+  const totalPages = Math.ceil(total / limit)
+
+  return {
+    tasks: tasks.map(formatTask),
+    pagination: {
+      page,
+      limit,
+      total,
+      totalPages,
+      hasNextPage: page < totalPages,
+      hasPreviousPage: page > 1,
+    },
+  }
+}
 export async function createTaskForProject(
   projectId: string,
   userId: string,
