@@ -154,6 +154,7 @@ async function setTaskAssignees(
   }
 
   return {
+    allTasks: tasks,
     tasks: filteredTasks,
     isLoadingTasks,
     isCreatingTask,

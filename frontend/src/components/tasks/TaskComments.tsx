@@ -97,7 +97,7 @@ export default function TaskComments({ taskId }: TaskCommentsProps) {
   return (
     <section className="space-y-4">
       <div className="flex items-center justify-between">
-        <h3 className="text-sm font-semibold text-white">
+        <h3 className="text-sm font-semibold text-ink">
           Comments ({comments.length})
         </h3>
       </div>
@@ -109,11 +109,11 @@ export default function TaskComments({ taskId }: TaskCommentsProps) {
           placeholder="Write a comment..."
           maxLength={5000}
           rows={3}
-          className="w-full resize-y rounded-lg border border-white/10 bg-white/5 p-3 text-sm text-white outline-none placeholder:text-white/40 focus:border-blue-500"
+          className="form-input w-full resize-y rounded-lg border p-3 text-sm outline-none placeholder:text-quiet"
         />
 
         <div className="flex items-center justify-between">
-          <span className="text-xs text-white/40">
+          <span className="text-xs text-quiet">
             {content.length}/5000
           </span>
 
@@ -121,7 +121,7 @@ export default function TaskComments({ taskId }: TaskCommentsProps) {
             type="button"
             onClick={handleAddComment}
             disabled={!content.trim() || isSubmitting}
-            className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50"
+            className="button-primary rounded-lg px-4 py-2 text-sm font-medium text-white transition disabled:cursor-not-allowed disabled:opacity-50"
           >
             {isSubmitting ? 'Posting...' : 'Post comment'}
           </button>
@@ -129,23 +129,23 @@ export default function TaskComments({ taskId }: TaskCommentsProps) {
       </div>
 
       {actionError && (
-        <p role="alert" className="text-sm text-red-400">
+        <p role="alert" className="text-sm text-red-600 dark:text-red-400">
           {actionError}
         </p>
       )}
 
       {isLoading && (
-        <p className="text-sm text-white/50">Loading comments...</p>
+        <p className="text-sm text-quiet">Loading comments...</p>
       )}
 
       {error && (
-        <p role="alert" className="text-sm text-red-400">
+        <p role="alert" className="text-sm text-red-600 dark:text-red-400">
           {error}
         </p>
       )}
 
       {!isLoading && !error && comments.length === 0 && (
-        <p className="py-4 text-center text-sm text-white/40">
+        <p className="py-4 text-center text-sm text-quiet">
           No comments yet. Start the conversation!
         </p>
       )}
@@ -158,17 +158,17 @@ export default function TaskComments({ taskId }: TaskCommentsProps) {
           return (
             <article
               key={comment.id}
-              className="rounded-lg border border-white/10 bg-white/[0.03] p-4"
+              className="rounded-lg border border-line bg-canvas p-4"
             >
               <div className="mb-3 flex items-start justify-between gap-3">
                 <div>
-                  <p className="text-sm font-medium text-white">
+                  <p className="text-sm font-medium text-ink">
                     {comment.author.displayName ||
                       comment.author.email ||
                       'Unknown user'}
                   </p>
 
-                  <p className="mt-1 text-xs text-white/40">
+                  <p className="mt-1 text-xs text-quiet">
                     {formatCommentDate(comment.createdAt)}
                     {comment.updatedAt !== comment.createdAt &&
                       ' · Edited'}
@@ -184,7 +184,7 @@ export default function TaskComments({ taskId }: TaskCommentsProps) {
                         setEditingContent(comment.content)
                         setActionError(null)
                       }}
-                      className="text-xs text-blue-400 hover:text-blue-300"
+                      className="text-xs text-brand hover:underline"
                     >
                       Edit
                     </button>
@@ -193,7 +193,7 @@ export default function TaskComments({ taskId }: TaskCommentsProps) {
                       type="button"
                       onClick={() => handleDeleteComment(comment.id)}
                       disabled={isSubmitting}
-                      className="text-xs text-red-400 hover:text-red-300 disabled:opacity-50"
+                      className="text-xs text-red-600 hover:text-red-700 disabled:opacity-50 dark:text-red-400"
                     >
                       Delete
                     </button>
@@ -208,7 +208,7 @@ export default function TaskComments({ taskId }: TaskCommentsProps) {
                     onChange={(event) => setEditingContent(event.target.value)}
                     maxLength={5000}
                     rows={3}
-                    className="w-full resize-y rounded-lg border border-white/10 bg-white/5 p-3 text-sm text-white outline-none focus:border-blue-500"
+                    className="form-input w-full resize-y rounded-lg border p-3 text-sm outline-none"
                   />
 
                   <div className="flex justify-end gap-3">
@@ -218,7 +218,7 @@ export default function TaskComments({ taskId }: TaskCommentsProps) {
                         setEditingCommentId(null)
                         setEditingContent('')
                       }}
-                      className="text-sm text-white/60 hover:text-white"
+                      className="text-sm text-quiet hover:text-ink"
                     >
                       Cancel
                     </button>
@@ -227,14 +227,14 @@ export default function TaskComments({ taskId }: TaskCommentsProps) {
                       type="button"
                       onClick={() => handleUpdateComment(comment.id)}
                       disabled={!editingContent.trim() || isSubmitting}
-                      className="rounded-lg bg-blue-600 px-3 py-1.5 text-sm text-white hover:bg-blue-500 disabled:opacity-50"
+                      className="button-primary rounded-lg px-3 py-1.5 text-sm text-white disabled:opacity-50"
                     >
                       Save
                     </button>
                   </div>
                 </div>
               ) : (
-                <p className="whitespace-pre-wrap break-words text-sm leading-6 text-white/80">
+                <p className="whitespace-pre-wrap break-words text-sm leading-6 text-ink">
                   {comment.content}
                 </p>
               )}

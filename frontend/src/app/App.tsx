@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
-import { Activity, CalendarDays, Check, ChevronDown, CirclePlus, FolderKanban, Home, Inbox, LayoutGrid, List, LogOut, Moon, Sun, Users } from 'lucide-react'
+import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from 'react'
+import { Activity, ArrowRight, CalendarDays, Check, ChevronDown, CirclePlus, ClipboardList, FolderKanban, Home, Inbox, LayoutGrid, List, LogOut, Moon, Settings2, Sun, Users } from 'lucide-react'
 import AuthPage from '../features/auth/AuthPage'
 import ResetPasswordPage from '../features/auth/ResetPasswordPage'
 import { useAuth } from '../features/auth/AuthContext'
@@ -20,25 +20,29 @@ import { Bell } from 'lucide-react'
 import { useNotificationData } from '../hooks/useNotificationData'
 import type { Notification } from '../services/notification.service'
 import NotificationDropdown from '../components/notifications/NotificationDropdown'
+import LandingPage from '../features/landing/LandingPage'
+import { useTheme } from '../hooks/useTheme'
 const tabs = [
   { label: 'Overview', icon: LayoutGrid },
   { label: 'List', icon: List },
   { label: 'Board', icon: FolderKanban },
   { label: 'Calendar', icon: CalendarDays },
   { label: 'Members', icon: Users },
+  { label: 'Settings', icon: Settings2 },
 ]
 
 export default function App() {
   const { user, isLoading: isLoadingAuth } = useAuth()
   const isInvitePage = window.location.pathname === '/invite'
   const isResetPasswordPage = window.location.pathname === '/reset-password'
-  const [dark, setDark] = useState(() => localStorage.getItem('nexora-theme') === 'dark' || localStorage.getItem('devflow-theme') === 'dark')
+  const { theme, toggleTheme, setTheme } = useTheme()
+  const dark = theme === 'dark'
   const [activeTab, setActiveTab] = useState(() => {
     const savedTab = localStorage.getItem('nexora-active-tab') ?? localStorage.getItem('devflow-active-tab')
 
     return tabs.some((tab) => tab.label === savedTab)
       ? savedTab!
-      : 'Board'
+      : 'Overview'
   })
   const [notice, setNotice] = useState('')
   const [workspaceModalOpen, setWorkspaceModalOpen] = useState(false)
@@ -112,12 +116,6 @@ export default function App() {
     const timeout = window.setTimeout(() => setNotice(''), 4000)
     return () => window.clearTimeout(timeout)
   }, [notice])
-
-  function toggleTheme() {
-    const next = !dark
-    setDark(next)
-    localStorage.setItem('nexora-theme', next ? 'dark' : 'light')
-  }
 
   async function handleSignOut() {
     const { error } = await signOut()
@@ -277,9 +275,10 @@ export default function App() {
   }
 
   if (!user) {
+    if (window.location.pathname === '/') return <LandingPage />
     return (
       <div className={`${dark ? 'dark' : ''} min-h-screen`}>
-        <AuthPage />
+        <AuthPage initialMode={window.location.pathname === '/signup' ? 'signup' : 'login'} />
       </div>
     )
   }
@@ -292,11 +291,11 @@ export default function App() {
     )
   }
 
-  return <div className={`${dark ? 'dark' : ''} min-h-screen bg-canvas text-ink`}>
+  return <div className={`${dark ? 'dark' : ''} app-shell min-h-screen bg-canvas text-ink`}>
     <div className="flex min-h-screen">
-      <Sidebar workspaces={workspace.workspaces} projects={workspace.projects} activeWorkspaceId={workspace.activeWorkspaceId} activeProjectId={workspace.activeProjectId} isLoading={workspace.isLoadingWorkspaces} onWorkspace={workspace.setActiveWorkspaceId} onProject={workspace.setActiveProjectId} onAddWorkspace={() => setWorkspaceModalOpen(true)} onAddProject={() => workspace.activeWorkspaceId ? setProjectModalOpen(true) : notify('Create a workspace first')} onNotify={notify} />
+      <Sidebar workspaces={workspace.workspaces} projects={workspace.projects} activeWorkspaceId={workspace.activeWorkspaceId} activeProjectId={workspace.activeProjectId} activeTab={activeTab} isLoading={workspace.isLoadingWorkspaces} onWorkspace={workspace.setActiveWorkspaceId} onProject={workspace.setActiveProjectId} onAddWorkspace={() => setWorkspaceModalOpen(true)} onAddProject={() => workspace.activeWorkspaceId ? setProjectModalOpen(true) : notify('Create a workspace first')} onTab={setActiveTab} onInbox={() => setNotificationsOpen(true)} />
       <main className="min-w-0 flex-1">
-        <header className="flex min-h-[76px] items-center justify-between border-b border-line bg-panel px-6 max-[680px]:px-4">
+        <header className="app-header flex min-h-[76px] items-center justify-between border-b border-line bg-panel px-6 max-[680px]:px-4">
           <div><p className="text-[10px] font-semibold uppercase tracking-[.12em] text-quiet">Workspace</p><h1 className="font-display text-xl font-bold">{workspace.activeProject?.name ?? workspace.activeWorkspace?.name ?? 'Nexora'}</h1></div>
           <div className="flex items-center gap-3">{canInviteMembers && workspace.activeWorkspace && (<><button type="button" onClick={() => setInvitesModalOpen(true)} className="hidden items-center gap-1.5 rounded-md border border-line px-3 py-2 text-xs font-semibold text-quiet hover:bg-black/[.04] sm:flex dark:hover:bg-white/[.05]"><Users size={15} />Manage invitations</button><button type="button" onClick={() => setInviteModalOpen(true)} className="hidden items-center gap-1.5 rounded-md border border-line px-3 py-2 text-xs font-semibold text-quiet hover:bg-black/[.04] sm:flex dark:hover:bg-white/[.05]"><Users size={15} />Invite member</button></>)}<div className="relative">
             <button
@@ -329,7 +328,7 @@ export default function App() {
                 onClose={() => setNotificationsOpen(false)}
               />
             )}
-          </div><button onClick={toggleTheme} className="text-quiet" aria-label="Toggle theme">{dark ? <Sun size={17} /> : <Moon size={17} />}</button><button onClick={() => void handleSignOut()} className="text-quiet" aria-label="Sign out"><LogOut size={17} /></button></div>
+          </div><button onClick={toggleTheme} className="shell-icon-button" aria-label={`Switch to ${dark ? 'light' : 'night'} mode`} title={`${dark ? 'Light' : 'Night'} mode`}>{dark ? <Sun size={17} /> : <Moon size={17} />}</button><details className="profile-menu"><summary aria-label="Account menu"><span className="profile-avatar">{String(user?.user_metadata?.full_name || user?.email || 'N').split(/[\s@._-]+/).filter(Boolean).slice(0,2).map((part) => part[0]).join('').toUpperCase()}</span><span className="profile-label">{String(user?.user_metadata?.full_name || user?.email || 'Account')}</span><ChevronDown size={13}/></summary><div className="profile-dropdown"><strong>{String(user?.user_metadata?.full_name || 'Nexora member')}</strong><small>{user?.email}</small><button onClick={() => void handleSignOut()}><LogOut size={14}/>Sign out</button></div></details></div>
         </header>
         <div className="mx-auto max-w-[1200px] px-6 py-5 max-[680px]:px-4">
           <nav className="flex gap-1 overflow-x-auto border-b border-line">{tabs.map(({ label, icon: Icon }) => <button key={label} onClick={() => setActiveTab(label)} className={`flex items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-semibold ${activeTab === label ? 'border-brand text-brand' : 'border-transparent text-quiet'}`}><Icon size={14} />{label}</button>)}</nav>
@@ -337,7 +336,7 @@ export default function App() {
           {activeTab === 'Board' && <TaskBoard tasks={task.tasks} loading={task.isLoadingTasks} hasProject={Boolean(workspace.activeProject)} onCreate={() => setTaskModalOpen(true)} onStatus={(id, status) => void updateStatus(id, status)} onEdit={openTaskEditor} onActivity={(selectedTask) => openTaskEditor(selectedTask, 'activity')} />}
           {activeTab === 'List' && <TaskList tasks={task.tasks} loading={task.isLoadingTasks} hasProject={Boolean(workspace.activeProject)} onEdit={openTaskEditor} onActivity={(selectedTask) => openTaskEditor(selectedTask, 'activity')} />}
           {activeTab === 'Calendar' && <TaskCalendar tasks={task.tasks} loading={task.isLoadingTasks} hasProject={Boolean(workspace.activeProject)} onEdit={openTaskEditor} />}
-          {activeTab === 'Overview' && <Overview tasks={task.tasks} onCreate={() => setTaskModalOpen(true)} />}
+          {activeTab === 'Overview' && <Overview tasks={task.allTasks} workspaceName={workspace.activeWorkspace?.name} projects={workspace.projects} activeProjectId={workspace.activeProjectId} loading={task.isLoadingTasks || workspace.isLoadingProjects} onProject={workspace.setActiveProjectId} onCreate={() => setTaskModalOpen(true)} onNewProject={() => workspace.activeWorkspaceId ? setProjectModalOpen(true) : setWorkspaceModalOpen(true)} onBoard={() => setActiveTab('Board')} />}
           {activeTab === 'Members' && (
             <WorkspaceMembersPanel
               workspaceName={workspace.activeWorkspace?.name}
@@ -349,6 +348,7 @@ export default function App() {
               onRemove={removeWorkspaceMember}
             />
           )}
+          {activeTab === 'Settings' && <SettingsPage theme={theme} onTheme={setTheme} email={user.email ?? ''} workspaceName={workspace.activeWorkspace?.name} role={workspace.activeWorkspace?.role} />}
         </div>
       </main>
     </div>
@@ -363,18 +363,38 @@ export default function App() {
   </div>
 }
 
-function Sidebar({ workspaces, projects, activeWorkspaceId, activeProjectId, isLoading, onWorkspace, onProject, onAddWorkspace, onAddProject, onNotify }: { workspaces: Workspace[]; projects: Array<{ id: string; name: string }>; activeWorkspaceId: string; activeProjectId: string; isLoading: boolean; onWorkspace: (id: string) => void; onProject: (id: string) => void; onAddWorkspace: () => void; onAddProject: () => void; onNotify: (message: string) => void }) {
-  return <aside className="sticky top-0 flex h-screen w-[252px] shrink-0 flex-col border-r border-line bg-panel p-3.5 max-[680px]:w-[62px] max-[680px]:px-2"><div className="mb-5 flex h-12 items-center gap-2.5 rounded-lg border border-line px-2 max-[680px]:justify-center max-[680px]:border-0"><span className="grid h-7 w-7 place-items-center rounded-lg bg-[#111827] font-display text-base font-extrabold text-[#A99AFF]">N</span><strong className="text-xs max-[680px]:hidden">Nexora</strong><ChevronDown size={15} className="ml-auto text-quiet max-[680px]:hidden" /></div><div className="space-y-1 border-b border-line pb-4"><SideLink icon={Home} label="Home" onClick={() => onNotify('Home')} /><SideLink icon={Check} label="My tasks" onClick={() => onNotify('My tasks')} /><SideLink icon={Inbox} label="Inbox" onClick={() => onNotify('Inbox')} /><SideLink icon={Activity} label="Activity" onClick={() => onNotify('Activity')} /></div><Section title="YOUR WORKSPACES" onAdd={onAddWorkspace}>{isLoading ? <p className="px-2 py-2 text-[10px] text-quiet">Loading…</p> : workspaces.map((item) => <button key={item.id} onClick={() => onWorkspace(item.id)} className={`flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-xs ${activeWorkspaceId === item.id ? 'bg-brand-soft font-semibold text-brand' : 'text-quiet'}`}><Users size={14} /><span className="truncate max-[680px]:hidden">{item.name}</span></button>)}</Section><Section title="YOUR PROJECTS" onAdd={onAddProject}>{projects.map((item) => <button key={item.id} onClick={() => onProject(item.id)} className={`flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-xs ${activeProjectId === item.id ? 'bg-brand-soft font-semibold text-brand' : 'text-quiet'}`}><FolderKanban size={14} /><span className="truncate max-[680px]:hidden">{item.name}</span></button>)}</Section></aside>
+function Sidebar({ workspaces, projects, activeWorkspaceId, activeProjectId, activeTab, isLoading, onWorkspace, onProject, onAddWorkspace, onAddProject, onTab, onInbox }: { workspaces: Workspace[]; projects: Array<{ id: string; name: string }>; activeWorkspaceId: string; activeProjectId: string; activeTab: string; isLoading: boolean; onWorkspace: (id: string) => void; onProject: (id: string) => void; onAddWorkspace: () => void; onAddProject: () => void; onTab: (tab: string) => void; onInbox: () => void }) {
+  const nav = [{ label: 'Overview', icon: Home }, { label: 'Task list', icon: Check }, { label: 'Board', icon: FolderKanban }, { label: 'Calendar', icon: CalendarDays }, { label: 'Members', icon: Users }, { label: 'Settings', icon: Settings2 }]
+  return <aside className="app-sidebar sticky top-0 flex h-screen w-[248px] shrink-0 flex-col border-r border-line bg-panel px-3 py-4 max-[680px]:w-[64px] max-[680px]:px-2">
+    <a href="/" className="mb-6 flex h-11 items-center gap-2.5 rounded-lg px-2 text-ink no-underline max-[680px]:justify-center"><span className="brand-mark grid h-8 w-8 place-items-center rounded-lg font-display text-base font-extrabold text-white">N</span><strong className="text-sm max-[680px]:hidden">Nexora</strong></a>
+    <div className="workspace-switcher mb-4 rounded-xl border border-line bg-canvas p-2"><label className="mb-1 block px-1 text-[9px] font-bold uppercase tracking-[.1em] text-quiet max-[680px]:sr-only">Workspace</label><select aria-label="Select workspace" value={activeWorkspaceId} onChange={(event) => onWorkspace(event.target.value)} className="workspace-select w-full truncate bg-transparent px-1 py-1 text-xs font-semibold outline-none"><option value="" disabled>Select workspace</option>{workspaces.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></div>
+    <nav className="space-y-1" aria-label="Workspace navigation">{nav.map(({label, icon: Icon}) => { const targetTab = label === 'Task list' ? 'List' : label; return <button key={label} onClick={() => onTab(targetTab)} title={label} className={`flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-xs font-medium transition max-[680px]:justify-center max-[680px]:px-1 ${activeTab === targetTab ? 'bg-brand-soft text-brand' : 'text-quiet hover:bg-canvas hover:text-ink'}`}><Icon size={16}/><span className="max-[680px]:hidden">{label}</span></button>})}<button onClick={onInbox} title="Notifications" className="flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-xs font-medium text-quiet transition hover:bg-canvas hover:text-ink max-[680px]:justify-center max-[680px]:px-1"><Inbox size={16}/><span className="max-[680px]:hidden">Inbox</span></button></nav>
+    <div className="mt-6 border-t border-line pt-4"><div className="mb-2 flex items-center justify-between px-2"><span className="text-[9px] font-bold uppercase tracking-[.1em] text-quiet max-[680px]:hidden">Projects</span><button onClick={onAddProject} aria-label="Add project" className="text-quiet hover:text-brand"><CirclePlus size={15}/></button></div>{isLoading ? <p className="px-2 py-2 text-[10px] text-quiet">Loading…</p> : projects.map((item) => <button key={item.id} onClick={() => onProject(item.id)} title={item.name} className={`flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-xs max-[680px]:justify-center ${activeProjectId === item.id ? 'bg-brand-soft font-semibold text-brand' : 'text-quiet hover:bg-canvas'}`}><FolderKanban size={14}/><span className="truncate max-[680px]:hidden">{item.name}</span></button>)}</div>
+    <button onClick={onAddWorkspace} className="mt-auto flex items-center gap-2 rounded-lg border border-line px-2.5 py-2 text-left text-[11px] font-semibold text-quiet hover:bg-canvas max-[680px]:justify-center max-[680px]:px-0" title="Add workspace"><Users size={14}/><span className="max-[680px]:hidden">Add workspace</span></button>
+  </aside>
+}
+function Overview({ tasks, workspaceName, projects, activeProjectId, loading, onProject, onCreate, onNewProject, onBoard }: { tasks: Task[]; workspaceName?: string; projects: Array<{id: string; name: string; description?: string | null}>; activeProjectId: string; loading: boolean; onProject: (id: string) => void; onCreate: () => void; onNewProject: () => void; onBoard: () => void }) {
+  const completed = tasks.filter((item) => item.status === 'DONE').length
+  const inProgress = tasks.filter((item) => item.status === 'IN_PROGRESS').length
+  const overdue = tasks.filter((item) => item.dueDate && new Date(item.dueDate) < new Date() && item.status !== 'DONE').length
+  const upcoming = tasks.filter((item) => item.dueDate && item.status !== 'DONE').sort((a,b) => new Date(a.dueDate!).getTime() - new Date(b.dueDate!).getTime()).slice(0,4)
+  const recent = [...tasks].sort((a,b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()).slice(0,4)
+  const metrics = [{label:'Total tasks', value:tasks.length, icon:ClipboardList, tint:'metric-violet'}, {label:'In progress', value:inProgress, icon:Activity, tint:'metric-blue'}, {label:'Completed', value:completed, icon:Check, tint:'metric-green'}, {label:'Overdue', value:overdue, icon:CalendarDays, tint:'metric-amber'}]
+  return <section className="dashboard-page pt-7 pb-12">
+    <header className="dashboard-welcome"><div><p className="text-[10px] font-bold uppercase tracking-[.13em] text-brand">{workspaceName || 'Your workspace'}</p><h2 className="mt-2 font-display text-[26px] font-bold tracking-tight">Good to see you again</h2><p className="mt-1 text-sm text-quiet">Here’s a clear view of the work moving across your team.</p></div><div className="flex gap-2"><button onClick={onNewProject} className="secondary-action"><FolderKanban size={15}/>New project</button><button onClick={onCreate} className="primary-action"><CirclePlus size={15}/>New task</button></div></header>
+    <div className="dashboard-metrics">{metrics.map(({label,value,icon:Icon,tint})=><article className="metric-card" key={label}><div className={`metric-icon ${tint}`}><Icon size={17}/></div><p>{label}</p><strong>{loading ? '—' : value}</strong><small>{activeProjectId ? 'In selected project' : 'Select a project to see tasks'}</small></article>)}</div>
+    <div className="dashboard-grid"><section className="dashboard-panel projects-panel"><header className="dashboard-panel-head"><div><h3>Projects</h3><p>Choose a project to view its work.</p></div><button onClick={onNewProject} aria-label="Create project"><CirclePlus size={16}/></button></header>{projects.length ? <div className="project-grid">{projects.slice(0,4).map((project,index)=><button key={project.id} onClick={()=>onProject(project.id)} className={`project-card ${project.id===activeProjectId?'selected':''}`}><span className={`project-glyph project-glyph-${index%4}`}><FolderKanban size={17}/></span><span className="project-card-title">{project.name}</span><span className="project-card-description">{project.description || 'Open project workspace'}</span><span className="project-card-footer">Open project <ArrowRight size={12}/></span></button>)}</div> : <div className="dashboard-empty"><FolderKanban size={21}/><b>No projects yet</b><span>Create a project to start organizing team tasks.</span><button onClick={onNewProject}>Create a project</button></div>}{projects.length>4 && <p className="project-count">Showing 4 of {projects.length} projects</p>}</section>
+      <section className="dashboard-panel status-panel"><header className="dashboard-panel-head"><div><h3>Task status</h3><p>{activeProjectId ? 'Progress in this project' : 'Select a project to see task progress'}</p></div><button className="text-link" onClick={onBoard}>View board <ArrowRight size={12}/></button></header><div className="status-total"><strong>{loading?'—':tasks.length}</strong><span>tasks in view</span></div><div className="status-bars">{[{name:'To do',count:tasks.filter(t=>t.status==='TODO').length,style:'bar-todo'},{name:'In progress',count:inProgress,style:'bar-progress'},{name:'Done',count:completed,style:'bar-done'}].map((row)=> <div className="status-row" key={row.name}><div><span>{row.name}</span><b>{loading?'—':row.count}</b></div><i><em className={row.style} style={{width:`${tasks.length ? (row.count/tasks.length)*100 : 0}%`}}/></i></div>)}</div></section>
+      <section className="dashboard-panel"><header className="dashboard-panel-head"><div><h3>Recently updated</h3><p>Tasks with the latest changes.</p></div><Activity size={16} className="text-quiet"/></header>{recent.length ? <div className="dashboard-task-list">{recent.map((item)=><div className="dashboard-task-row" key={item.id}><span className={`task-status-dot ${item.status.toLowerCase()}`}/><span className="dashboard-task-name">{item.title}<small>Updated {new Date(item.updatedAt).toLocaleDateString()}</small></span><span className={`priority-pill ${item.priority.toLowerCase()}`}>{item.priority.toLowerCase()}</span></div>)}</div>:<p className="dashboard-muted">{loading?'Loading project tasks…':'No updated tasks to show.'}</p>}</section>
+      <section className="dashboard-panel"><header className="dashboard-panel-head"><div><h3>Upcoming</h3><p>Tasks with a due date.</p></div><CalendarDays size={16} className="text-quiet"/></header>{upcoming.length ? <div className="dashboard-task-list">{upcoming.map((item)=><div className="dashboard-task-row" key={item.id}><CalendarDays size={14} className="text-quiet"/><span className="dashboard-task-name">{item.title}<small>{new Date(item.dueDate!).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'})}</small></span><span className={`priority-pill ${item.status==='DONE'?'done':'due'}`}>{item.status.replace('_',' ').toLowerCase()}</span></div>)}</div>:<p className="dashboard-muted">{loading?'Loading due dates…':'No upcoming due dates in this project.'}</p>}</section>
+    </div>
+  </section>
 }
 
-function Section({ title, onAdd, children }: { title: string; onAdd: () => void; children: ReactNode }) {
-  return <section className="pt-4"><div className="mb-1 flex items-center justify-between px-2 text-[9px] font-bold tracking-[.08em] text-quiet"><span className="max-[680px]:hidden">{title}</span><button onClick={onAdd} aria-label={`Add ${title.toLowerCase()}`}><CirclePlus size={14} /></button></div>{children}</section>
-}
-
-function SideLink({ icon: Icon, label, onClick }: { icon: typeof Home; label: string; onClick: () => void }) {
-  return <button onClick={onClick} className="flex h-9 w-full items-center gap-2.5 rounded-md px-2 text-left text-xs text-quiet hover:bg-black/[.04] max-[680px]:justify-center"><Icon size={16} /><span className="max-[680px]:hidden">{label}</span></button>
-}
-
-function Overview({ tasks, onCreate }: { tasks: Task[]; onCreate: () => void }) {
-  return <section className="pt-8"><div className="rounded-xl border border-line bg-panel p-6"><p className="text-xs font-semibold uppercase tracking-wide text-brand">Project overview</p><h2 className="mt-2 font-display text-2xl font-bold">Keep your team moving</h2><p className="mt-2 max-w-lg text-sm text-quiet">Track tasks, priorities, and due dates from one focused workspace.</p><button onClick={onCreate} className="mt-5 inline-flex items-center gap-2 rounded-md bg-brand px-3 py-2 text-xs font-semibold text-white"><CirclePlus size={15} /> Add task</button></div><div className="mt-5 grid gap-3 sm:grid-cols-3">{[['Total tasks', tasks.length], ['In progress', tasks.filter((task) => task.status === 'IN_PROGRESS').length], ['Completed', tasks.filter((task) => task.status === 'DONE').length]].map(([label, value]) => <div key={String(label)} className="rounded-xl border border-line bg-panel p-4"><p className="text-xs text-quiet">{label}</p><strong className="mt-2 block text-2xl">{value}</strong></div>)}</div></section>
+function SettingsPage({ theme, onTheme, email, workspaceName, role }: { theme: 'light' | 'dark'; onTheme: (theme: 'light' | 'dark') => void; email: string; workspaceName?: string; role?: string }) {
+  return <section className="settings-page pt-7 pb-12"><header className="mb-6"><p className="text-[10px] font-bold uppercase tracking-[.13em] text-brand">Preferences</p><h2 className="mt-2 font-display text-2xl font-bold">Settings</h2><p className="mt-1 text-sm text-quiet">Manage your appearance and review your current account context.</p></header>
+    <div className="settings-layout"><section className="settings-card"><div className="settings-card-title"><div><h3>Appearance</h3><p>Choose how Nexora looks across the landing page and workspace.</p></div><Sun size={17}/></div><div className="theme-options">{([{value:'light',title:'Light mode',description:'Soft surfaces and bright workspace',icon:Sun},{value:'dark',title:'Night mode',description:'Dark surfaces with calm contrast',icon:Moon}] as const).map(({value,title,description,icon:Icon})=><button key={value} onClick={()=>onTheme(value)} aria-pressed={theme===value} className={`theme-option ${theme===value?'selected':''}`}><span className={`theme-option-art ${value}`}><Icon size={18}/><i/><i/><i/></span><span><b>{title}</b><small>{description}</small></span><span className="theme-radio"/></button>)}</div><p className="settings-hint">Your choice is saved to this browser and follows you between Nexora pages.</p></section>
+      <section className="settings-card"><div className="settings-card-title"><div><h3>Account</h3><p>Signed-in identity for this session.</p></div><Users size={17}/></div><dl className="settings-facts"><div><dt>Email</dt><dd>{email || 'No email available'}</dd></div><div><dt>Active workspace</dt><dd>{workspaceName || 'No workspace selected'}</dd></div><div><dt>Your role</dt><dd>{role?.toLowerCase() || 'Not available'}</dd></div></dl></section>
+    </div>
+  </section>
 }

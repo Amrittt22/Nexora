@@ -35,23 +35,23 @@ export default function ResetPasswordPage() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-slate-100 px-4 dark:bg-slate-950">
-      <section className="w-full max-w-md rounded-2xl bg-white p-8 shadow-xl dark:bg-slate-900">
-        <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
+    <main className="auth-page flex min-h-screen items-center justify-center px-4 py-10">
+      <section className="auth-card w-full max-w-md rounded-2xl border p-8 shadow-xl">
+        <h1 className="font-display text-2xl font-bold">
           Set a new password
         </h1>
-        <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
+        <p className="mt-2 text-sm text-quiet">
           Choose a new password for your Nexora account.
         </p>
 
         {!isComplete && (
           <form className="mt-6 space-y-4" onSubmit={handleSubmit}>
             <label className="block">
-              <span className="text-sm font-medium text-slate-700 dark:text-slate-300">
+              <span className="text-sm font-medium text-ink">
                 New password
               </span>
               <input
-                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 outline-none focus:border-[#7967FF] focus:ring-2 focus:ring-[#A99AFF]/30 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                className="form-input mt-1 w-full rounded-lg border px-3 py-2 outline-none"
                 type="password"
                 autoComplete="new-password"
                 minLength={8}
@@ -62,11 +62,11 @@ export default function ResetPasswordPage() {
             </label>
 
             <label className="block">
-              <span className="text-sm font-medium text-slate-700 dark:text-slate-300">
+              <span className="text-sm font-medium text-ink">
                 Confirm new password
               </span>
               <input
-                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 outline-none focus:border-[#7967FF] focus:ring-2 focus:ring-[#A99AFF]/30 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                className="form-input mt-1 w-full rounded-lg border px-3 py-2 outline-none"
                 type="password"
                 autoComplete="new-password"
                 minLength={8}
@@ -77,13 +77,13 @@ export default function ResetPasswordPage() {
             </label>
 
             {message && (
-              <p className="text-sm text-slate-700 dark:text-slate-300" role="alert">
+              <p className="text-sm text-quiet" role="alert">
                 {message}
               </p>
             )}
 
             <button
-              className="w-full rounded-lg bg-[#7967FF] px-4 py-2.5 font-semibold text-white hover:bg-[#6856E8] disabled:cursor-not-allowed disabled:opacity-60"
+              className="button-primary w-full rounded-lg px-4 py-2.5 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
               type="submit"
               disabled={isLoading}
             >
@@ -94,7 +94,7 @@ export default function ResetPasswordPage() {
 
         {isComplete && (
           <a
-            className="mt-6 block text-center text-sm font-medium text-[#7967FF] hover:text-[#6856E8] dark:text-[#A99AFF]"
+            className="mt-6 block text-center text-sm font-medium text-brand hover:underline"
             href="/"
           >
             Return to Nexora
@@ -102,7 +102,7 @@ export default function ResetPasswordPage() {
         )}
 
         {isComplete && message && (
-          <p className="mt-4 text-sm text-slate-700 dark:text-slate-300" role="status">
+          <p className="mt-4 text-sm text-quiet" role="status">
             {message}
           </p>
         )}

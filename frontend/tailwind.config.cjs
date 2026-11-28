@@ -14,7 +14,7 @@ module.exports = {
         ink: 'rgb(var(--ink) / <alpha-value>)',
         quiet: 'rgb(var(--quiet) / <alpha-value>)',
         line: 'rgb(var(--line) / <alpha-value>)',
-        brand: { DEFAULT: '#7967FF', soft: '#EEEAFE' },
+        brand: { DEFAULT: 'rgb(var(--brand) / <alpha-value>)', soft: 'rgb(var(--brand-soft) / <alpha-value>)' },
       },
       boxShadow: { soft: '0 4px 16px rgba(29,31,45,.035)' },
     },
