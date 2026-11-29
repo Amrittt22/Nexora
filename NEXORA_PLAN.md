@@ -97,12 +97,18 @@ Remaining improvements:
 - [x] Add reusable Zod request-body validation and apply it across applicable API routes.
 - [x] Standardize API success and error response formats across backend middleware and route handlers.
 - [x] Update frontend API clients to read standardized error messages while retaining backward compatibility.
-- [ ] Add server-side task sorting and pagination where needed.
+- [x] Add server-side task sorting and pagination for List view.
+- [x] Apply task title/description search, status, priority, and due-date filters before pagination, with filtered-result metadata.
+- [x] Tighten Bearer token parsing and add unit coverage for malformed authorization headers.
+- [x] Add retryable task/notification load errors, accessible loading announcements, submission error feedback, and keyboard focus management for modal dialogs.
+- [x] Add visible retry states for workspace, project, member, invitation, label, and comment loading failures.
+- [x] Cover every supported task sort field and direction and validate task-list query inputs.
+- [x] Document the manual responsive, theme, accessibility, and failure-state regression checklist.
 - [ ] Improve keyboard navigation and accessibility.
 - [ ] Improve mobile and responsive layouts.
 - [ ] Fix Day Mode contrast issues across cards, buttons, modals, dropdowns, text, borders, and icons.
-- [ ] Improve loading, empty, and error states.
-- [ ] Review authorization and edge cases across all modules.
+- [ ] Complete the loading, empty, and error-state audit across all application sections.
+- [x] Perform a backend authorization/security review; no verified vulnerabilities were reported.
 - [ ] Add end-to-end browser tests for important user journeys.
 
 ### Phase 4 — Advanced Project Planning

@@ -29,6 +29,12 @@ export default function ResetPasswordPage() {
 
       setIsComplete(true)
       setMessage('Password updated. You can now sign in with your new password.')
+    } catch (submitError) {
+      setMessage(
+        submitError instanceof Error
+          ? submitError.message
+          : 'Unable to update your password.',
+      )
     } finally {
       setIsLoading(false)
     }

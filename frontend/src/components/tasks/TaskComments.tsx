@@ -21,6 +21,7 @@ export default function TaskComments({ taskId }: TaskCommentsProps) {
     comments,
     isLoading,
     error,
+    loadComments,
     addComment,
     editComment,
     removeComment,
@@ -103,17 +104,22 @@ export default function TaskComments({ taskId }: TaskCommentsProps) {
       </div>
 
       <div className="space-y-3">
+        <label htmlFor="comment-composer" className="sr-only">
+          Write a comment
+        </label>
         <textarea
+          id="comment-composer"
           value={content}
           onChange={(event) => setContent(event.target.value)}
           placeholder="Write a comment..."
           maxLength={5000}
           rows={3}
+          aria-describedby="comment-character-count"
           className="form-input w-full resize-y rounded-lg border p-3 text-sm outline-none placeholder:text-quiet"
         />
 
         <div className="flex items-center justify-between">
-          <span className="text-xs text-quiet">
+          <span id="comment-character-count" className="text-xs text-quiet">
             {content.length}/5000
           </span>
 
@@ -121,6 +127,7 @@ export default function TaskComments({ taskId }: TaskCommentsProps) {
             type="button"
             onClick={handleAddComment}
             disabled={!content.trim() || isSubmitting}
+            aria-busy={isSubmitting}
             className="button-primary rounded-lg px-4 py-2 text-sm font-medium text-white transition disabled:cursor-not-allowed disabled:opacity-50"
           >
             {isSubmitting ? 'Posting...' : 'Post comment'}
@@ -135,13 +142,21 @@ export default function TaskComments({ taskId }: TaskCommentsProps) {
       )}
 
       {isLoading && (
-        <p className="text-sm text-quiet">Loading comments...</p>
+        <p className="text-sm text-quiet" role="status">Loading comments...</p>
       )}
 
       {error && (
-        <p role="alert" className="text-sm text-red-600 dark:text-red-400">
-          {error}
-        </p>
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm text-red-600 dark:text-red-400">{error}</p>
+          <button
+            type="button"
+            onClick={() => void loadComments()}
+            disabled={isLoading}
+            className="text-sm font-semibold text-brand disabled:opacity-50"
+          >
+            Retry
+          </button>
+        </div>
       )}
 
       {!isLoading && !error && comments.length === 0 && (
@@ -204,6 +219,7 @@ export default function TaskComments({ taskId }: TaskCommentsProps) {
               {isEditing ? (
                 <div className="space-y-3">
                   <textarea
+                    aria-label="Edit comment"
                     value={editingContent}
                     onChange={(event) => setEditingContent(event.target.value)}
                     maxLength={5000}

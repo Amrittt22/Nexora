@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from 'react'
+import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { Activity, ArrowRight, CalendarDays, Check, ChevronDown, CirclePlus, ClipboardList, FolderKanban, Home, Inbox, LayoutGrid, List, LogOut, Moon, Settings2, Sun, Users } from 'lucide-react'
 import AuthPage from '../features/auth/AuthPage'
 import ResetPasswordPage from '../features/auth/ResetPasswordPage'
@@ -11,7 +11,7 @@ import { useLabelData } from '../hooks/useLabelData'
 import { useWorkspaceMembers } from '../hooks/useWorkspaceMembers'
 import { useWorkspaceInvites } from '../hooks/useWorkspaceInvites'
 import type { Task, TaskStatus, WorkspaceMember } from './types'
-import { TaskBoard, TaskCalendar, TaskFilterBar, TaskList } from '../components/tasks/TaskViews'
+import { TaskBoard, TaskCalendar, TaskFilterBar, TaskList, TaskLoadError } from '../components/tasks/TaskViews'
 import WorkspaceMembersPanel from '../components/workspaces/WorkspaceMembersPanel'
 import { CreateTaskModal, EditTaskModal, InvitationLinkModal, ProjectModal, WorkspaceModal, InviteMemberModal, WorkspaceInvitesModal } from '../components/modals/TaskModals'
 import InvitePage from '../features/invites/InvitePage'
@@ -80,13 +80,37 @@ export default function App() {
   )
   const notificationData = useNotificationData(true)
   const [notificationsOpen, setNotificationsOpen] = useState(false)
+  const notificationButtonRef = useRef<HTMLButtonElement>(null)
+  const closeNotifications = useCallback(() => {
+    setNotificationsOpen(false)
+    notificationButtonRef.current?.focus()
+  }, [])
+
+  async function markNotificationRead(id: string) {
+    try {
+      await notificationData.markAsRead(id)
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'Could not mark notification as read')
+    }
+  }
+
+  async function markAllNotificationsRead() {
+    try {
+      await notificationData.markAllAsRead()
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'Could not mark notifications as read')
+    }
+  }
 
   async function handleNotificationClick(notification: Notification) {
     try {
       await notificationData.markAsRead(notification.id)
       setNotificationsOpen(false)
 
-      if (!notification.taskId) return
+      if (!notification.taskId) {
+        notificationButtonRef.current?.focus()
+        return
+      }
 
       const selectedTask = task.tasks.find(
         (item) => item.id === notification.taskId,
@@ -97,6 +121,7 @@ export default function App() {
         openTaskEditor(selectedTask)
       } else {
         notify('Task is not available in the currently selected project')
+        notificationButtonRef.current?.focus()
       }
     } catch (error) {
       notify(
@@ -265,7 +290,7 @@ export default function App() {
     setCreateTaskAssigneeIds([])
   }
 
-  if (isLoadingAuth) return <div className={`${dark ? 'dark' : ''} grid min-h-screen place-items-center bg-canvas text-ink`}>Checking your session…</div>
+  if (isLoadingAuth) return <div className={`${dark ? 'dark' : ''} grid min-h-screen place-items-center bg-canvas text-ink`} role="status" aria-live="polite">Checking your session…</div>
   if (isResetPasswordPage) {
     return (
       <div className={`${dark ? 'dark' : ''} min-h-screen`}>
@@ -299,22 +324,29 @@ export default function App() {
           <div><p className="text-[10px] font-semibold uppercase tracking-[.12em] text-quiet">Workspace</p><h1 className="font-display text-xl font-bold">{workspace.activeProject?.name ?? workspace.activeWorkspace?.name ?? 'Nexora'}</h1></div>
           <div className="flex items-center gap-3">{canInviteMembers && workspace.activeWorkspace && (<><button type="button" onClick={() => setInvitesModalOpen(true)} className="hidden items-center gap-1.5 rounded-md border border-line px-3 py-2 text-xs font-semibold text-quiet hover:bg-black/[.04] sm:flex dark:hover:bg-white/[.05]"><Users size={15} />Manage invitations</button><button type="button" onClick={() => setInviteModalOpen(true)} className="hidden items-center gap-1.5 rounded-md border border-line px-3 py-2 text-xs font-semibold text-quiet hover:bg-black/[.04] sm:flex dark:hover:bg-white/[.05]"><Users size={15} />Invite member</button></>)}<div className="relative">
             <button
+              ref={notificationButtonRef}
               type="button"
               onClick={() => setNotificationsOpen((current) => !current)}
-              aria-label="Notifications"
+              aria-label={notificationData.unreadCount > 0
+                ? `Notifications, ${notificationData.unreadCount} unread`
+                : 'Notifications'}
               aria-expanded={notificationsOpen}
+              aria-controls="notifications-panel"
               className="relative rounded-lg p-2 text-quiet transition hover:bg-black/[.05] dark:hover:bg-white/[.05]"
             >
               <Bell size={19} />
 
               {notificationData.unreadCount > 0 && (
-                <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[9px] font-bold text-white">
+                <span aria-hidden="true" className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[9px] font-bold text-white">
                   {notificationData.unreadCount > 99
                     ? '99+'
                     : notificationData.unreadCount}
                 </span>
               )}
             </button>
+            <span className="sr-only" aria-live="polite" aria-atomic="true">
+              {notificationData.unreadCount} unread notifications
+            </span>
 
             {notificationsOpen && (
               <NotificationDropdown
@@ -322,23 +354,46 @@ export default function App() {
                 unreadCount={notificationData.unreadCount}
                 loading={notificationData.loading}
                 error={notificationData.error}
-                onMarkAsRead={notificationData.markAsRead}
-                onMarkAllAsRead={notificationData.markAllAsRead}
+                isMarkingAllRead={notificationData.isMarkingAllRead}
+                markingNotificationIds={notificationData.markingNotificationIds}
+                anchorRef={notificationButtonRef}
+                onMarkAsRead={markNotificationRead}
+                onMarkAllAsRead={markAllNotificationsRead}
+                onRetry={() => void notificationData.refreshNotifications()}
                 onNotificationClick={handleNotificationClick}
-                onClose={() => setNotificationsOpen(false)}
+                onClose={closeNotifications}
               />
             )}
-          </div><button onClick={toggleTheme} className="shell-icon-button" aria-label={`Switch to ${dark ? 'light' : 'night'} mode`} title={`${dark ? 'Light' : 'Night'} mode`}>{dark ? <Sun size={17} /> : <Moon size={17} />}</button><details className="profile-menu"><summary aria-label="Account menu"><span className="profile-avatar">{String(user?.user_metadata?.full_name || user?.email || 'N').split(/[\s@._-]+/).filter(Boolean).slice(0,2).map((part) => part[0]).join('').toUpperCase()}</span><span className="profile-label">{String(user?.user_metadata?.full_name || user?.email || 'Account')}</span><ChevronDown size={13}/></summary><div className="profile-dropdown"><strong>{String(user?.user_metadata?.full_name || 'Nexora member')}</strong><small>{user?.email}</small><button onClick={() => void handleSignOut()}><LogOut size={14}/>Sign out</button></div></details></div>
+          </div><button type="button" onClick={toggleTheme} className="shell-icon-button" aria-label={`Switch to ${dark ? 'light' : 'night'} mode`} title={`${dark ? 'Light' : 'Night'} mode`}>{dark ? <Sun size={17} /> : <Moon size={17} />}</button><details className="profile-menu"><summary aria-label="Account menu"><span className="profile-avatar" aria-hidden="true">{String(user?.user_metadata?.full_name || user?.email || 'N').split(/[\s@._-]+/).filter(Boolean).slice(0,2).map((part) => part[0]).join('').toUpperCase()}</span><span className="profile-label">{String(user?.user_metadata?.full_name || user?.email || 'Account')}</span><ChevronDown size={13} aria-hidden="true"/></summary><div className="profile-dropdown"><strong>{String(user?.user_metadata?.full_name || 'Nexora member')}</strong><small>{user?.email}</small><button type="button" onClick={() => void handleSignOut()}><LogOut size={14} aria-hidden="true"/>Sign out</button></div></details></div>
         </header>
         <div className="mx-auto max-w-[1200px] px-6 py-5 max-[680px]:px-4">
-          <nav className="flex gap-1 overflow-x-auto border-b border-line">{tabs.map(({ label, icon: Icon }) => <button key={label} onClick={() => setActiveTab(label)} className={`flex items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-semibold ${activeTab === label ? 'border-brand text-brand' : 'border-transparent text-quiet'}`}><Icon size={14} />{label}</button>)}</nav>
+          <nav className="flex gap-1 overflow-x-auto border-b border-line" aria-label="Project views">{tabs.map(({ label, icon: Icon }) => <button type="button" key={label} aria-current={activeTab === label ? 'page' : undefined} onClick={() => setActiveTab(label)} className={`flex items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-semibold ${activeTab === label ? 'border-brand text-brand' : 'border-transparent text-quiet'}`}><Icon size={14} aria-hidden="true" />{label}</button>)}</nav>
+          {workspace.workspacesError && (
+            <div className="mt-4">
+              <TaskLoadError
+                error={workspace.workspacesError}
+                onRetry={workspace.refreshWorkspaces}
+              />
+            </div>
+          )}
+          {workspace.projectsError && (
+            <div className="mt-4">
+              <TaskLoadError
+                error={workspace.projectsError}
+                onRetry={workspace.refreshProjects}
+              />
+            </div>
+          )}
           {['Board', 'List', 'Calendar'].includes(activeTab) && <TaskFilterBar search={task.search} status={task.status} priority={task.priority} dueDate={task.dueDate} onSearch={task.setSearch} onStatus={task.setStatus} onPriority={task.setPriority} onDueDate={task.setDueDate} onClear={task.clearFilters} />}
-          {activeTab === 'Board' && <TaskBoard tasks={task.tasks} loading={task.isLoadingTasks} hasProject={Boolean(workspace.activeProject)} onCreate={() => setTaskModalOpen(true)} onStatus={(id, status) => void updateStatus(id, status)} onEdit={openTaskEditor} onActivity={(selectedTask) => openTaskEditor(selectedTask, 'activity')} />}
+          {activeTab === 'Board' && <TaskBoard tasks={task.tasks} loading={task.isLoadingTasks} hasProject={Boolean(workspace.activeProject)} error={task.taskLoadError} onRetry={task.refreshTasks} onCreate={() => setTaskModalOpen(true)} onStatus={(id, status) => void updateStatus(id, status)} onEdit={openTaskEditor} onActivity={(selectedTask) => openTaskEditor(selectedTask, 'activity')} />}
           {activeTab === 'List' && (
             <TaskList
               tasks={task.paginatedTasks}
               loading={task.isLoadingPage}
               hasProject={Boolean(workspace.activeProject)}
+              hasFilters={Boolean(task.search.trim()) || task.status !== 'ALL' || task.priority !== 'ALL' || task.dueDate !== 'ALL'}
+              error={task.paginatedLoadError}
+              onRetry={task.refreshPaginatedTasks}
               onEdit={openTaskEditor}
               onActivity={(selectedTask) => openTaskEditor(selectedTask, 'activity')}
             />
@@ -401,6 +456,7 @@ export default function App() {
                     task.setPage(1)
                   }}
                   className="rounded-md border border-line px-3 py-1 text-sm"
+                  aria-label={`Sort ${task.sortOrder === 'asc' ? 'descending' : 'ascending'}`}
                 >
                   {task.sortOrder === 'asc' ? 'Ascending ↑' : 'Descending ↓'}
                 </button>
@@ -414,8 +470,8 @@ export default function App() {
                   Previous
                 </button>
 
-                <span className="text-sm text-quiet">
-                  {task.page} / {Math.max(1, task.totalPages)}
+                <span className="text-sm text-quiet" role="status" aria-live="polite" aria-atomic="true">
+                  Page {task.page} of {Math.max(1, task.totalPages)}
                 </span>
 
                 <button
@@ -429,15 +485,17 @@ export default function App() {
               </div>
             </div>
           )}
-          {activeTab === 'Calendar' && <TaskCalendar tasks={task.tasks} loading={task.isLoadingTasks} hasProject={Boolean(workspace.activeProject)} onEdit={openTaskEditor} />}
-          {activeTab === 'Overview' && <Overview tasks={task.allTasks} workspaceName={workspace.activeWorkspace?.name} projects={workspace.projects} activeProjectId={workspace.activeProjectId} loading={task.isLoadingTasks || workspace.isLoadingProjects} onProject={workspace.setActiveProjectId} onCreate={() => setTaskModalOpen(true)} onNewProject={() => workspace.activeWorkspaceId ? setProjectModalOpen(true) : setWorkspaceModalOpen(true)} onBoard={() => setActiveTab('Board')} />}
+          {activeTab === 'Calendar' && <TaskCalendar tasks={task.tasks} loading={task.isLoadingTasks} hasProject={Boolean(workspace.activeProject)} error={task.taskLoadError} onRetry={task.refreshTasks} onEdit={openTaskEditor} />}
+          {activeTab === 'Overview' && <>{task.taskLoadError && <TaskLoadError error={task.taskLoadError} onRetry={task.refreshTasks} />}<Overview tasks={task.allTasks} workspaceName={workspace.activeWorkspace?.name} projects={workspace.projects} activeProjectId={workspace.activeProjectId} loading={task.isLoadingTasks || workspace.isLoadingProjects} onProject={workspace.setActiveProjectId} onCreate={() => setTaskModalOpen(true)} onNewProject={() => workspace.activeWorkspaceId ? setProjectModalOpen(true) : setWorkspaceModalOpen(true)} onBoard={() => setActiveTab('Board')} /></>}
           {activeTab === 'Members' && (
             <WorkspaceMembersPanel
               workspaceName={workspace.activeWorkspace?.name}
               actorRole={workspace.activeWorkspace?.role}
               members={member.members}
               loading={member.isLoadingMembers}
+              error={member.error}
               updating={member.isUpdatingMember}
+              onRetry={() => void member.refreshMembers()}
               onRoleChange={changeMemberRole}
               onRemove={removeWorkspaceMember}
             />
@@ -446,13 +504,13 @@ export default function App() {
         </div>
       </main>
     </div>
-    {notice && <div className="fixed bottom-5 right-5 z-40 rounded-lg border border-line bg-panel px-4 py-3 text-sm shadow-xl">{notice}</div>}
+    {notice && <div className="fixed bottom-5 right-5 z-40 rounded-lg border border-line bg-panel px-4 py-3 text-sm shadow-xl" role="status" aria-live="polite" aria-atomic="true">{notice}</div>}
     <WorkspaceModal open={workspaceModalOpen} loading={workspace.isCreatingWorkspace} onClose={() => setWorkspaceModalOpen(false)} onSubmit={async (name) => { try { await workspace.createWorkspace(name) } catch (error) { notify(error instanceof Error ? error.message : 'Could not create workspace'); throw error } }} />
     <ProjectModal open={projectModalOpen} loading={workspace.isCreatingProject} onClose={() => setProjectModalOpen(false)} onSubmit={async (name, description) => { try { await workspace.createProject(name, description) } catch (error) { notify(error instanceof Error ? error.message : 'Could not create project'); throw error } }} />
-    <CreateTaskModal open={taskModalOpen} loading={task.isCreatingTask} projectName={workspace.activeProject?.name} labels={label.labels} selectedLabelIds={createTaskLabelIds} onToggleLabel={(id) => toggleLabel(id, setCreateTaskLabelIds)} members={member.members} selectedAssigneeIds={createTaskAssigneeIds} onToggleAssignee={(id) => toggleLabel(id, setCreateTaskAssigneeIds)} isLoadingMembers={member.isLoadingMembers} newLabelName={newLabelName} newLabelColor={newLabelColor} onNewLabelNameChange={setNewLabelName} onNewLabelColorChange={setNewLabelColor} onCreateLabel={() => void createLabel('create')} isCreating={label.isCreating} isLoading={label.isLoading} onClose={closeCreateTaskModal} onSubmit={async (input) => { try { await task.createTask(input); setCreateTaskLabelIds([]); setCreateTaskAssigneeIds([]) } catch (error) { notify(error instanceof Error ? error.message : 'Could not create task'); throw error } }} />
-    <EditTaskModal initialSection={editingTaskSection} task={editingTask} updating={task.isUpdatingTask} deleting={task.isDeletingTask} labels={label.labels} selectedLabelIds={editTaskLabelIds} onToggleLabel={(id) => toggleLabel(id, setEditTaskLabelIds)} members={member.members} selectedAssigneeIds={editTaskAssigneeIds} onToggleAssignee={(id) => toggleLabel(id, setEditTaskAssigneeIds)} isLoadingMembers={member.isLoadingMembers} newLabelName={newLabelName} newLabelColor={newLabelColor} onNewLabelNameChange={setNewLabelName} onNewLabelColorChange={setNewLabelColor} onCreateLabel={() => void createLabel('edit')} isCreating={label.isCreating} isLoading={label.isLoading} onClose={() => setEditingTask(null)} onUpdate={async (input) => { try { await updateEditingTask(input); await task.setTaskLabels(editingTask!.id, editTaskLabelIds); await task.setTaskAssignees(editingTask!.id, editTaskAssigneeIds) } catch (error) { notify(error instanceof Error ? error.message : 'Could not save task assignees'); throw error } }} onDelete={deleteEditingTask} />
+    <CreateTaskModal open={taskModalOpen} loading={task.isCreatingTask} projectName={workspace.activeProject?.name} labels={label.labels} selectedLabelIds={createTaskLabelIds} onToggleLabel={(id) => toggleLabel(id, setCreateTaskLabelIds)} members={member.members} selectedAssigneeIds={createTaskAssigneeIds} onToggleAssignee={(id) => toggleLabel(id, setCreateTaskAssigneeIds)} isLoadingMembers={member.isLoadingMembers} newLabelName={newLabelName} newLabelColor={newLabelColor} onNewLabelNameChange={setNewLabelName} onNewLabelColorChange={setNewLabelColor} onCreateLabel={() => void createLabel('create')} isCreating={label.isCreating} isLoading={label.isLoading} error={label.error} onRetry={label.refreshLabels} onClose={closeCreateTaskModal} onSubmit={async (input) => { try { await task.createTask(input); setCreateTaskLabelIds([]); setCreateTaskAssigneeIds([]) } catch (error) { notify(error instanceof Error ? error.message : 'Could not create task'); throw error } }} />
+    <EditTaskModal initialSection={editingTaskSection} task={editingTask} updating={task.isUpdatingTask} deleting={task.isDeletingTask} labels={label.labels} selectedLabelIds={editTaskLabelIds} onToggleLabel={(id) => toggleLabel(id, setEditTaskLabelIds)} members={member.members} selectedAssigneeIds={editTaskAssigneeIds} onToggleAssignee={(id) => toggleLabel(id, setEditTaskAssigneeIds)} isLoadingMembers={member.isLoadingMembers} newLabelName={newLabelName} newLabelColor={newLabelColor} onNewLabelNameChange={setNewLabelName} onNewLabelColorChange={setNewLabelColor} onCreateLabel={() => void createLabel('edit')} isCreating={label.isCreating} isLoading={label.isLoading} error={label.error} onRetry={label.refreshLabels} onClose={() => setEditingTask(null)} onUpdate={async (input) => { try { await updateEditingTask(input); await task.setTaskLabels(editingTask!.id, editTaskLabelIds); await task.setTaskAssignees(editingTask!.id, editTaskAssigneeIds) } catch (error) { notify(error instanceof Error ? error.message : 'Could not save task assignees'); throw error } }} onDelete={deleteEditingTask} />
     <InvitationLinkModal open={Boolean(invitationLink)} email={invitationLink?.email ?? ''} inviteUrl={invitationLink?.url ?? ''} onClose={() => setInvitationLink(null)} />
-    <WorkspaceInvitesModal open={invitesModalOpen} loading={invitation.isLoadingInvites} workspaceName={workspace.activeWorkspace?.name} invites={invitation.invites} actionInviteId={invitation.actionInviteId} onRevoke={invitation.revokeInvite} onResend={invitation.resendInvite} onClose={() => setInvitesModalOpen(false)} />
+    <WorkspaceInvitesModal open={invitesModalOpen} loading={invitation.isLoadingInvites} error={invitation.error} workspaceName={workspace.activeWorkspace?.name} invites={invitation.invites} actionInviteId={invitation.actionInviteId} onRevoke={invitation.revokeInvite} onResend={invitation.resendInvite} onRetry={invitation.refreshInvites} onClose={() => setInvitesModalOpen(false)} />
     <InviteMemberModal open={inviteModalOpen} loading={isInvitingMember} workspaceName={workspace.activeWorkspace?.name} onClose={() => setInviteModalOpen(false)} onSubmit={inviteWorkspaceMember} />
   </div>
 }
@@ -462,9 +520,9 @@ function Sidebar({ workspaces, projects, activeWorkspaceId, activeProjectId, act
   return <aside className="app-sidebar sticky top-0 flex h-screen w-[248px] shrink-0 flex-col border-r border-line bg-panel px-3 py-4 max-[680px]:w-[64px] max-[680px]:px-2">
     <a href="/" className="mb-6 flex h-11 items-center gap-2.5 rounded-lg px-2 text-ink no-underline max-[680px]:justify-center"><span className="brand-mark grid h-8 w-8 place-items-center rounded-lg font-display text-base font-extrabold text-white">N</span><strong className="text-sm max-[680px]:hidden">Nexora</strong></a>
     <div className="workspace-switcher mb-4 rounded-xl border border-line bg-canvas p-2"><label className="mb-1 block px-1 text-[9px] font-bold uppercase tracking-[.1em] text-quiet max-[680px]:sr-only">Workspace</label><select aria-label="Select workspace" value={activeWorkspaceId} onChange={(event) => onWorkspace(event.target.value)} className="workspace-select w-full truncate bg-transparent px-1 py-1 text-xs font-semibold outline-none"><option value="" disabled>Select workspace</option>{workspaces.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></div>
-    <nav className="space-y-1" aria-label="Workspace navigation">{nav.map(({label, icon: Icon}) => { const targetTab = label === 'Task list' ? 'List' : label; return <button key={label} onClick={() => onTab(targetTab)} title={label} className={`flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-xs font-medium transition max-[680px]:justify-center max-[680px]:px-1 ${activeTab === targetTab ? 'bg-brand-soft text-brand' : 'text-quiet hover:bg-canvas hover:text-ink'}`}><Icon size={16}/><span className="max-[680px]:hidden">{label}</span></button>})}<button onClick={onInbox} title="Notifications" className="flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-xs font-medium text-quiet transition hover:bg-canvas hover:text-ink max-[680px]:justify-center max-[680px]:px-1"><Inbox size={16}/><span className="max-[680px]:hidden">Inbox</span></button></nav>
-    <div className="mt-6 border-t border-line pt-4"><div className="mb-2 flex items-center justify-between px-2"><span className="text-[9px] font-bold uppercase tracking-[.1em] text-quiet max-[680px]:hidden">Projects</span><button onClick={onAddProject} aria-label="Add project" className="text-quiet hover:text-brand"><CirclePlus size={15}/></button></div>{isLoading ? <p className="px-2 py-2 text-[10px] text-quiet">Loading…</p> : projects.map((item) => <button key={item.id} onClick={() => onProject(item.id)} title={item.name} className={`flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-xs max-[680px]:justify-center ${activeProjectId === item.id ? 'bg-brand-soft font-semibold text-brand' : 'text-quiet hover:bg-canvas'}`}><FolderKanban size={14}/><span className="truncate max-[680px]:hidden">{item.name}</span></button>)}</div>
-    <button onClick={onAddWorkspace} className="mt-auto flex items-center gap-2 rounded-lg border border-line px-2.5 py-2 text-left text-[11px] font-semibold text-quiet hover:bg-canvas max-[680px]:justify-center max-[680px]:px-0" title="Add workspace"><Users size={14}/><span className="max-[680px]:hidden">Add workspace</span></button>
+    <nav className="space-y-1" aria-label="Workspace navigation">{nav.map(({label, icon: Icon}) => { const targetTab = label === 'Task list' ? 'List' : label; return <button type="button" key={label} onClick={() => onTab(targetTab)} aria-label={label} aria-current={activeTab === targetTab ? 'page' : undefined} className={`flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-xs font-medium transition max-[680px]:justify-center max-[680px]:px-1 ${activeTab === targetTab ? 'bg-brand-soft text-brand' : 'text-quiet hover:bg-canvas hover:text-ink'}`}><Icon size={16} aria-hidden="true"/><span className="max-[680px]:hidden">{label}</span></button>})}<button type="button" onClick={onInbox} aria-label="Notifications" className="flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-xs font-medium text-quiet transition hover:bg-canvas hover:text-ink max-[680px]:justify-center max-[680px]:px-1"><Inbox size={16} aria-hidden="true"/><span className="max-[680px]:hidden">Inbox</span></button></nav>
+    <div className="mt-6 border-t border-line pt-4"><div className="mb-2 flex items-center justify-between px-2"><span className="text-[9px] font-bold uppercase tracking-[.1em] text-quiet max-[680px]:hidden">Projects</span><button type="button" onClick={onAddProject} aria-label="Add project" className="text-quiet hover:text-brand"><CirclePlus size={15}/></button></div>{isLoading ? <p className="px-2 py-2 text-[10px] text-quiet" role="status">Loading projects…</p> : projects.map((item) => <button type="button" key={item.id} onClick={() => onProject(item.id)} aria-label={`Open ${item.name} project`} aria-pressed={activeProjectId === item.id} className={`flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-xs max-[680px]:justify-center ${activeProjectId === item.id ? 'bg-brand-soft font-semibold text-brand' : 'text-quiet hover:bg-canvas'}`}><FolderKanban size={14} aria-hidden="true"/><span className="truncate max-[680px]:hidden">{item.name}</span></button>)}</div>
+    <button type="button" onClick={onAddWorkspace} className="mt-auto flex items-center gap-2 rounded-lg border border-line px-2.5 py-2 text-left text-[11px] font-semibold text-quiet hover:bg-canvas max-[680px]:justify-center max-[680px]:px-0" aria-label="Add workspace"><Users size={14} aria-hidden="true"/><span className="max-[680px]:hidden">Add workspace</span></button>
   </aside>
 }
 function Overview({ tasks, workspaceName, projects, activeProjectId, loading, onProject, onCreate, onNewProject, onBoard }: { tasks: Task[]; workspaceName?: string; projects: Array<{id: string; name: string; description?: string | null}>; activeProjectId: string; loading: boolean; onProject: (id: string) => void; onCreate: () => void; onNewProject: () => void; onBoard: () => void }) {

@@ -25,12 +25,15 @@ export function useWorkspaceInvites(
 ) {
   const [invites, setInvites] = useState<WorkspaceInvite[]>([])
   const [isLoadingInvites, setIsLoadingInvites] = useState(false)
+  const [error, setError] = useState<string | null>(null)
   const [refreshKey, setRefreshKey] = useState(0)
   const [actionInviteId, setActionInviteId] = useState<string | null>(null)
 
   useEffect(() => {
     if (!workspaceId || !enabled) {
       setInvites([])
+      setError(null)
+      setIsLoadingInvites(false)
       return
     }
 
@@ -38,6 +41,8 @@ export function useWorkspaceInvites(
 
     async function loadInvites() {
       setIsLoadingInvites(true)
+      setInvites([])
+      setError(null)
 
       try {
         const { invites: loadedInvites } = await apiRequest<{
@@ -49,10 +54,13 @@ export function useWorkspaceInvites(
         }
       } catch (error) {
         if (!cancelled) {
-          notify(
+          const message =
             error instanceof Error
               ? error.message
-              : 'Could not load workspace invitations',
+              : 'Could not load workspace invitations'
+          setError(message)
+          notify(
+            message,
           )
         }
       } finally {
@@ -118,6 +126,7 @@ export function useWorkspaceInvites(
   return {
     invites,
     isLoadingInvites,
+    error,
     actionInviteId,
     revokeInvite,
     resendInvite,

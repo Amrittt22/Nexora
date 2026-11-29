@@ -167,8 +167,7 @@ function ActivityItem({
         <div className="flex items-start gap-2">
           <span
             className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-brand text-[9px] font-bold text-white"
-            title={presentation.actorName}
-            aria-label={`Actor: ${presentation.actorName}`}
+            aria-hidden="true"
           >
             {initials(presentation.actorName)}
           </span>
@@ -283,7 +282,7 @@ export default function TaskActivityTimeline({
       {isLoading ? (
         <TimelineSkeleton />
       ) : error ? (
-        <div className="rounded-lg border border-rose-200 bg-rose-50 p-4 text-sm dark:border-rose-900/50 dark:bg-rose-950/30">
+        <div className="rounded-lg border border-rose-200 bg-rose-50 p-4 text-sm dark:border-rose-900/50 dark:bg-rose-950/30" role="alert">
           <p>{error}</p>
           <button
             type="button"

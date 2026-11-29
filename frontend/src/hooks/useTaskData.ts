@@ -8,6 +8,8 @@ export function useTaskData(
 ) {
   const [tasks, setTasks] = useState<Task[]>([])
   const [isLoadingTasks, setIsLoadingTasks] = useState(false)
+  const [taskLoadError, setTaskLoadError] = useState<string | null>(null)
+  const [tasksRefreshKey, setTasksRefreshKey] = useState(0)
   const [isCreatingTask, setIsCreatingTask] = useState(false)
   const [isUpdatingTask, setIsUpdatingTask] = useState(false)
   const [isDeletingTask, setIsDeletingTask] = useState(false)
@@ -25,7 +27,12 @@ export function useTaskData(
   const [totalPages, setTotalPages] = useState(0)
   const [totalTasks, setTotalTasks] = useState(0)
   const [isLoadingPage, setIsLoadingPage] = useState(false)
+  const [paginatedLoadError, setPaginatedLoadError] = useState<string | null>(null)
   const [paginatedRefreshKey, setPaginatedRefreshKey] = useState(0)
+
+  function refreshTasks() {
+    setTasksRefreshKey((current) => current + 1)
+  }
 
   function refreshPaginatedTasks() {
     setPaginatedRefreshKey((current) => current + 1)
@@ -34,16 +41,23 @@ export function useTaskData(
   useEffect(() => {
     if (!projectId) {
       setTasks([])
+      setTaskLoadError(null)
+      setIsLoadingTasks(false)
       return
     }
     let cancelled = false
     setIsLoadingTasks(true)
+    setTaskLoadError(null)
     apiRequest<{ tasks: Task[] }>(`/api/v1/projects/${projectId}/tasks`)
       .then(({ tasks: loaded }) => {
         if (!cancelled) setTasks(loaded)
       })
       .catch((error: unknown) => {
-        if (!cancelled) notify(error instanceof Error ? error.message : 'Could not load tasks')
+        if (!cancelled) {
+          const message = error instanceof Error ? error.message : 'Could not load tasks'
+          setTaskLoadError(message)
+          notify(message)
+        }
       })
       .finally(() => {
         if (!cancelled) setIsLoadingTasks(false)
@@ -51,12 +65,13 @@ export function useTaskData(
     return () => {
       cancelled = true
     }
-  }, [notify, projectId])
+  }, [notify, projectId, tasksRefreshKey])
   useEffect(() => {
     if (!projectId) {
       setPaginatedTasks([])
       setTotalPages(0)
       setTotalTasks(0)
+      setPaginatedLoadError(null)
       setIsLoadingPage(false)
       return
     }
@@ -66,6 +81,7 @@ export function useTaskData(
 
     async function loadPaginatedTasks() {
       setIsLoadingPage(true)
+      setPaginatedLoadError(null)
 
       try {
         const params = new URLSearchParams({
@@ -115,7 +131,9 @@ export function useTaskData(
           setPaginatedTasks([])
           setTotalPages(0)
           setTotalTasks(0)
-          notify(error instanceof Error ? error.message : 'Could not load tasks')
+          const message = error instanceof Error ? error.message : 'Could not load tasks'
+          setPaginatedLoadError(message)
+          notify(message)
         }
       } finally {
         if (!cancelled) setIsLoadingPage(false)
@@ -286,6 +304,8 @@ export function useTaskData(
     allTasks: tasks,
     tasks: filteredTasks,
     isLoadingTasks,
+    taskLoadError,
+    refreshTasks,
     isCreatingTask,
     isUpdatingTask,
     isDeletingTask,
@@ -317,6 +337,8 @@ export function useTaskData(
     totalPages,
     totalTasks,
     isLoadingPage,
+    paginatedLoadError,
+    refreshPaginatedTasks,
     setPage,
     setPageSize,
     setSortBy,

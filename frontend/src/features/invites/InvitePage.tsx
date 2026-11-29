@@ -6,6 +6,7 @@ import { supabase } from '../../lib/supabase'
 export default function InvitePage({ user }: { user: User }) {
   const [password, setPassword] = useState('')
   const [message, setMessage] = useState('')
+  const [isError, setIsError] = useState(false)
   const [isAccepting, setIsAccepting] = useState(false)
 
   const inviteId =
@@ -26,9 +27,11 @@ export default function InvitePage({ user }: { user: User }) {
   async function handleAccept(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setMessage('')
+    setIsError(false)
 
     if (!inviteId) {
       setMessage('This invitation link is missing its invitation details.')
+      setIsError(true)
       return
     }
 
@@ -36,11 +39,13 @@ export default function InvitePage({ user }: { user: User }) {
       setMessage(
         `This invitation is for ${invitedEmail}. Sign out and open the link with that account.`,
       )
+      setIsError(true)
       return
     }
 
     if (password.length < 8) {
       setMessage('Choose a password with at least 8 characters.')
+      setIsError(true)
       return
     }
 
@@ -65,6 +70,7 @@ export default function InvitePage({ user }: { user: User }) {
       })
 
       setMessage(`You joined ${workspace.name}. Redirecting to Nexora...`)
+      setIsError(false)
 
       window.setTimeout(() => {
         window.location.assign('/')
@@ -75,6 +81,7 @@ export default function InvitePage({ user }: { user: User }) {
           ? error.message
           : 'Unable to accept this invitation.',
       )
+      setIsError(true)
     } finally {
       setIsAccepting(false)
     }
@@ -127,7 +134,7 @@ export default function InvitePage({ user }: { user: User }) {
           </label>
 
           {message && (
-            <p className="text-sm text-quiet" role="status">
+            <p className="text-sm text-quiet" role={isError ? 'alert' : 'status'}>
               {message}
             </p>
           )}
@@ -135,6 +142,7 @@ export default function InvitePage({ user }: { user: User }) {
           <button
             type="submit"
             disabled={isAccepting || !inviteId || isWrongAccount}
+            aria-busy={isAccepting}
             className="w-full rounded-md bg-brand px-4 py-2.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
           >
             {isAccepting ? 'Joining workspace...' : 'Accept invitation'}

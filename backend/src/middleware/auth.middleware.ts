@@ -2,11 +2,15 @@ import type { RequestHandler } from 'express'
 import { supabase } from '../config/supabase.js'
 import { sendError } from '../utils/api-response.js'
 
-export const requireAuth: RequestHandler = async (req, res, next) => {
-  const authorization = req.get('authorization')
-  const [scheme, token] = authorization?.split(' ') ?? []
+export function parseBearerToken(authorization: string | undefined) {
+  const match = authorization?.match(/^Bearer ([^\s]+)$/i)
+  return match?.[1]
+}
 
-  if (scheme?.toLowerCase() !== 'bearer' || !token) {
+export const requireAuth: RequestHandler = async (req, res, next) => {
+  const token = parseBearerToken(req.get('authorization'))
+
+  if (!token) {
     sendError(res, 401, 'Authentication required')
     return
   }

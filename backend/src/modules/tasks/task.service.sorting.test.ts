@@ -30,12 +30,10 @@ import type { ListTasksQuery } from './task.schemas.js'
 const sortCases: Array<{
   sortBy: ListTasksQuery['sortBy']
   order: ListTasksQuery['order']
-}> = [
-  { sortBy: 'title', order: 'asc' },
-  { sortBy: 'title', order: 'desc' },
-  { sortBy: 'priority', order: 'asc' },
-  { sortBy: 'priority', order: 'desc' },
-]
+}> = (['createdAt', 'updatedAt', 'dueDate', 'title', 'priority'] as const)
+  .flatMap((sortBy) =>
+    (['asc', 'desc'] as const).map((order) => ({ sortBy, order })),
+  )
 
 describe('listTasksPaginated', () => {
   beforeEach(() => {

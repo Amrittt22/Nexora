@@ -13,6 +13,8 @@ export function useNotificationData(enabled: true) {
     const [unreadCount, setUnreadCount] = useState(0)
     const [loading, setLoading] = useState(false)
     const [error, setError] = useState<string | null>(null)
+    const [isMarkingAllRead, setIsMarkingAllRead] = useState(false)
+    const [markingNotificationIds, setMarkingNotificationIds] = useState<string[]>([])
 
     const refreshNotifications = useCallback(async () => {
         setLoading(true)
@@ -42,8 +44,9 @@ export function useNotificationData(enabled: true) {
             (item) => item.id === notificationId,
         )
 
-        if (!notification || notification.isRead) return
+        if (!notification || notification.isRead || markingNotificationIds.includes(notificationId)) return
 
+        setMarkingNotificationIds((current) => [...current, notificationId])
         try {
             await markNotificationAsRead(notificationId)
 
@@ -63,10 +66,16 @@ export function useNotificationData(enabled: true) {
                     : 'Failed to mark notification as read',
             )
             throw err
+        } finally {
+            setMarkingNotificationIds((current) =>
+                current.filter((id) => id !== notificationId),
+            )
         }
-    }, [notifications])
+    }, [markingNotificationIds, notifications])
 
     const markAllAsRead = useCallback(async () => {
+        if (isMarkingAllRead) return
+        setIsMarkingAllRead(true)
         try {
             await markAllNotificationsAsRead()
 
@@ -82,8 +91,10 @@ export function useNotificationData(enabled: true) {
                     : 'Failed to mark all notifications as read',
             )
             throw err
+        } finally {
+            setIsMarkingAllRead(false)
         }
-    }, [])
+    }, [isMarkingAllRead])
     useEffect(() => {
         if (enabled) {
             void refreshNotifications()
@@ -94,6 +105,8 @@ export function useNotificationData(enabled: true) {
         unreadCount,
         loading,
         error,
+        isMarkingAllRead,
+        markingNotificationIds,
         refreshNotifications,
         markAsRead,
         markAllAsRead,

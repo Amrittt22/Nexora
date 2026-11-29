@@ -9,13 +9,35 @@ export default function AuthPage({ initialMode = 'login' }: { initialMode?: 'log
   const [password, setPassword] = useState('')
   const [message, setMessage] = useState('')
   const [isLoading, setIsLoading] = useState(false)
+  const [isError, setIsError] = useState(false)
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); setMessage(''); setIsLoading(true)
-    const { error } = isResetRequest ? await requestPasswordReset(email) : isSignUp ? await signUp(email, password, fullName) : await signIn(email, password)
-    setIsLoading(false)
-    if (error) { setMessage(error.message); return }
-    setMessage(isResetRequest ? 'Check your email for a password reset link.' : isSignUp ? 'Account created. Check your email to confirm your address.' : 'Signed in successfully.')
+    event.preventDefault()
+    if (isLoading) return
+    setMessage('')
+    setIsError(false)
+    setIsLoading(true)
+
+    try {
+      const { error } = isResetRequest
+        ? await requestPasswordReset(email)
+        : isSignUp
+          ? await signUp(email, password, fullName)
+          : await signIn(email, password)
+
+      if (error) {
+        setMessage(error.message)
+        setIsError(true)
+        return
+      }
+
+      setMessage(isResetRequest ? 'Check your email for a password reset link.' : isSignUp ? 'Account created. Check your email to confirm your address.' : 'Signed in successfully.')
+    } catch (submitError) {
+      setMessage(submitError instanceof Error ? submitError.message : 'Unable to complete the request.')
+      setIsError(true)
+    } finally {
+      setIsLoading(false)
+    }
   }
 
   return <main className="auth-page flex min-h-screen items-center justify-center px-4 py-10">
@@ -27,12 +49,12 @@ export default function AuthPage({ initialMode = 'login' }: { initialMode?: 'log
         {isSignUp && <label className="block text-sm font-medium">Full name<input className="form-input mt-1 w-full rounded-lg border px-3 py-2 outline-none" type="text" autoComplete="name" value={fullName} onChange={(event) => setFullName(event.target.value)} required /></label>}
         <label className="block text-sm font-medium">Email<input className="form-input mt-1 w-full rounded-lg border px-3 py-2 outline-none" type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} required /></label>
         {!isResetRequest && <label className="block text-sm font-medium">Password<input className="form-input mt-1 w-full rounded-lg border px-3 py-2 outline-none" type="password" autoComplete={isSignUp ? 'new-password' : 'current-password'} value={password} onChange={(event) => setPassword(event.target.value)} minLength={8} required /></label>}
-        {message && <p className="text-sm text-quiet" role="status">{message}</p>}
+        {message && <p className="text-sm text-quiet" role={isError ? 'alert' : 'status'}>{message}</p>}
         <button className="button-primary w-full rounded-lg px-4 py-2.5 font-semibold text-white disabled:opacity-60" type="submit" disabled={isLoading}>{isLoading ? 'Please wait…' : isResetRequest ? 'Send reset link' : isSignUp ? 'Create account' : 'Sign in'}</button>
       </form>
       <div className="mt-5 flex flex-col gap-3 text-sm font-medium text-brand">
-        {!isResetRequest && <button className="text-left hover:underline" type="button" onClick={() => { const next = !isSignUp; setIsSignUp(next); window.history.replaceState(null, '', next ? '/signup' : '/login'); setMessage('') }}>{isSignUp ? 'Already have an account? Sign in' : 'New to Nexora? Create an account'}</button>}
-        <button className="text-left hover:underline" type="button" onClick={() => { setIsResetRequest(!isResetRequest); setIsSignUp(false); setPassword(''); setMessage('') }}>{isResetRequest ? 'Back to sign in' : 'Forgot password?'}</button>
+        {!isResetRequest && <button className="text-left hover:underline" type="button" onClick={() => { const next = !isSignUp; setIsSignUp(next); window.history.replaceState(null, '', next ? '/signup' : '/login'); setMessage(''); setIsError(false) }}>{isSignUp ? 'Already have an account? Sign in' : 'New to Nexora? Create an account'}</button>}
+        <button className="text-left hover:underline" type="button" onClick={() => { setIsResetRequest(!isResetRequest); setIsSignUp(false); setPassword(''); setMessage(''); setIsError(false) }}>{isResetRequest ? 'Back to sign in' : 'Forgot password?'}</button>
       </div>
     </section>
   </main>

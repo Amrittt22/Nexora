@@ -57,6 +57,10 @@ It provides workspace-based collaboration with role-based access control, task m
 - Reusable Zod request-body validation middleware across applicable API routes.
 - Consistent API success and error response formats.
 - Frontend API clients that read standardized error messages with backward-compatible fallbacks.
+- Server-side task title/description search, status, priority, and due-date filtering with sorting and pagination for List view.
+- Keyboard-operable modal dialogs with focus trapping, Escape-to-close, and focus restoration.
+- Viewport-aware notification dropdown and responsive Settings layout with Light and Night themes.
+- Retryable load errors across tasks, notifications, workspaces, projects, members, invitations, labels, and comments; accessible loading announcements and visible submission errors.
 - Automated backend tests using Vitest and Supertest.
 
 ## Technology Stack
@@ -311,6 +315,8 @@ Request bodies are validated on the backend with reusable Zod validation middlew
 
 All protected endpoints require a valid Supabase Bearer access token.
 
+The paginated task endpoint accepts `page`, `limit` (1–100), `sortBy` (`createdAt`, `updatedAt`, `dueDate`, `title`, or `priority`), `order` (`asc` or `desc`), `search`, `status`, `priority`, and `dueDate` (`WITH_DUE_DATE` or `WITHOUT_DUE_DATE`). Filters apply before pagination and the response includes matching-result pagination metadata. The unpaginated tasks endpoint remains available for Board, Calendar, and Overview views.
+
 ### Authentication
 
 | Method | Endpoint | Description |
@@ -341,6 +347,7 @@ All protected endpoints require a valid Supabase Bearer access token.
 | Method | Endpoint | Description |
 |---|---|---|
 | GET | `/api/v1/projects/:projectId/tasks` | List project tasks |
+| GET | `/api/v1/projects/:projectId/tasks/paginated` | Filter, sort, and paginate project tasks for List view |
 | POST | `/api/v1/projects/:projectId/tasks` | Create task |
 | PATCH | `/api/v1/tasks/:taskId` | Update task |
 | DELETE | `/api/v1/tasks/:taskId` | Delete task |
@@ -392,6 +399,9 @@ cd frontend
 npm run build
 ```
 
+See [`docs/phase-3-manual-regression.md`](docs/phase-3-manual-regression.md) for
+responsive, theme, accessibility, collaboration, and failure-state checks.
+
 ### Test Database Safety
 
 Integration tests use a dedicated local PostgreSQL database named `devflow_test`.
@@ -406,12 +416,10 @@ The core project management and collaboration foundation is implemented.
 
 Upcoming development priorities include:
 
-- Dedicated workspace member management.
-- Role changes and member removal.
 - Real-time collaboration.
-- Improved accessibility and responsive design.
-- Loading, empty, and error-state improvements.
+- Finish the broad accessibility and responsive-design audit across all screens and target viewports.
 - Day Mode contrast improvements.
+- Automated browser-based end-to-end testing for critical user journeys.
 - Timeline and sprint planning.
 - Issue tracking.
 - Redis-based performance improvements.

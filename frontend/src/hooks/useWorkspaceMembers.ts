@@ -12,14 +12,19 @@ export function useWorkspaceMembers(
   const [members, setMembers] = useState<WorkspaceMember[]>([])
   const [isLoadingMembers, setIsLoadingMembers] = useState(false)
   const [isUpdatingMember, setIsUpdatingMember] = useState(false)
+  const [error, setError] = useState<string | null>(null)
 
   const refreshMembers = useCallback(async () => {
     if (!workspaceId) {
       setMembers([])
+      setError(null)
+      setIsLoadingMembers(false)
       return
     }
 
     setIsLoadingMembers(true)
+    setMembers([])
+    setError(null)
 
     try {
       const result = await apiRequest<{
@@ -28,10 +33,13 @@ export function useWorkspaceMembers(
 
       setMembers(result.members)
     } catch (error) {
-      notify(
+      const message =
         error instanceof Error
           ? error.message
-          : 'Could not load workspace members',
+          : 'Could not load workspace members'
+      setError(message)
+      notify(
+        message,
       )
     } finally {
       setIsLoadingMembers(false)
@@ -44,10 +52,13 @@ export function useWorkspaceMembers(
     async function loadMembers() {
       if (!workspaceId) {
         setMembers([])
+        setError(null)
+        setIsLoadingMembers(false)
         return
       }
 
       setIsLoadingMembers(true)
+      setError(null)
 
       try {
         const result = await apiRequest<{
@@ -59,10 +70,13 @@ export function useWorkspaceMembers(
         }
       } catch (error) {
         if (!cancelled) {
-          notify(
+          const message =
             error instanceof Error
               ? error.message
-              : 'Could not load workspace members',
+              : 'Could not load workspace members'
+          setError(message)
+          notify(
+            message,
           )
         }
       } finally {
@@ -146,6 +160,7 @@ export function useWorkspaceMembers(
 
   return {
     members,
+    error,
     isLoadingMembers,
     isUpdatingMember,
     refreshMembers,

@@ -41,13 +41,26 @@ export function useWorkspaceData(
   })
   const [isLoadingWorkspaces, setIsLoadingWorkspaces] = useState(true)
   const [isLoadingProjects, setIsLoadingProjects] = useState(false)
+  const [workspacesError, setWorkspacesError] = useState<string | null>(null)
+  const [projectsError, setProjectsError] = useState<string | null>(null)
+  const [workspacesRefreshKey, setWorkspacesRefreshKey] = useState(0)
+  const [projectsRefreshKey, setProjectsRefreshKey] = useState(0)
   const [isCreatingWorkspace, setIsCreatingWorkspace] = useState(false)
   const [isCreatingProject, setIsCreatingProject] = useState(false)
 
   useEffect(() => {
-    if (isLoadingAuth || !userId) return
+    if (isLoadingAuth) return
+    if (!userId) {
+      setWorkspaces([])
+      setActiveWorkspaceId('')
+      setActiveProjectId('')
+      setWorkspacesError(null)
+      setIsLoadingWorkspaces(false)
+      return
+    }
     let cancelled = false
     setIsLoadingWorkspaces(true)
+    setWorkspacesError(null)
 
     fetchWorkspacesFromBackend()
       .then((loaded) => {
@@ -62,7 +75,11 @@ export function useWorkspaceData(
         else localStorage.removeItem('nexora-active-workspace')
       })
       .catch((error: unknown) => {
-        if (!cancelled) notify(error instanceof Error ? error.message : 'Could not load workspaces')
+        if (!cancelled) {
+          const message = error instanceof Error ? error.message : 'Could not load workspaces'
+          setWorkspacesError(message)
+          notify(message)
+        }
       })
       .finally(() => {
         if (!cancelled) setIsLoadingWorkspaces(false)
@@ -71,17 +88,20 @@ export function useWorkspaceData(
     return () => {
       cancelled = true
     }
-  }, [isLoadingAuth, notify, userId])
+  }, [isLoadingAuth, notify, userId, workspacesRefreshKey])
 
   useEffect(() => {
     if (!activeWorkspaceId) {
       setProjects([])
       setActiveProjectId('')
       setLoadedProjectsWorkspaceId('')
+      setProjectsError(null)
+      setIsLoadingProjects(false)
       return
     }
     let cancelled = false
     setIsLoadingProjects(true)
+    setProjectsError(null)
     setProjects([])
     setLoadedProjectsWorkspaceId('')
 
@@ -98,7 +118,9 @@ export function useWorkspaceData(
         if (!cancelled) {
           setProjects([])
           setLoadedProjectsWorkspaceId('')
-          notify(error instanceof Error ? error.message : 'Could not load projects')
+          const message = error instanceof Error ? error.message : 'Could not load projects'
+          setProjectsError(message)
+          notify(message)
         }
       })
       .finally(() => {
@@ -108,7 +130,7 @@ export function useWorkspaceData(
     return () => {
       cancelled = true
     }
-  }, [activeWorkspaceId, notify])
+  }, [activeWorkspaceId, notify, projectsRefreshKey])
 
   useEffect(() => {
     if (
@@ -169,6 +191,10 @@ export function useWorkspaceData(
     activeProject: projects.find((project) => project.id === activeProjectId),
     isLoadingWorkspaces,
     isLoadingProjects,
+    workspacesError,
+    projectsError,
+    refreshWorkspaces: () => setWorkspacesRefreshKey((current) => current + 1),
+    refreshProjects: () => setProjectsRefreshKey((current) => current + 1),
     isCreatingWorkspace,
     isCreatingProject,
     setActiveWorkspaceId: (id: string) => {

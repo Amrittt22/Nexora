@@ -6,7 +6,9 @@ type Props = {
   actorRole?: WorkspaceRole
   members: WorkspaceMember[]
   loading: boolean
+  error: string | null
   updating: boolean
+  onRetry: () => void
   onRoleChange: (
     userId: string,
     role: 'ADMIN' | 'MEMBER',
@@ -19,7 +21,9 @@ export default function WorkspaceMembersPanel({
   actorRole,
   members,
   loading,
+  error,
   updating,
+  onRetry,
   onRoleChange,
   onRemove,
 }: Props) {
@@ -39,14 +43,25 @@ export default function WorkspaceMembersPanel({
           </p>
         </div>
         <div className="flex items-center gap-2 self-start rounded-lg border border-line bg-panel px-3 py-2 text-xs text-quiet">
-          <Users size={15} />
+          <Users size={15} aria-hidden="true" />
           {members.length} {members.length === 1 ? 'member' : 'members'}
         </div>
       </div>
 
       <div className="overflow-hidden rounded-xl border border-line bg-panel">
         {loading ? (
-          <p className="p-5 text-sm text-quiet">Loading workspace members…</p>
+          <p className="p-5 text-sm text-quiet" role="status">Loading workspace members…</p>
+        ) : error ? (
+          <div className="p-5" role="alert">
+            <p className="text-sm text-rose-600 dark:text-rose-400">{error}</p>
+            <button
+              type="button"
+              onClick={onRetry}
+              className="mt-3 rounded-md bg-brand px-3 py-1.5 text-xs font-semibold text-white"
+            >
+              Retry
+            </button>
+          </div>
         ) : members.length === 0 ? (
           <p className="p-5 text-sm text-quiet">
             No members found for this workspace.
@@ -83,7 +98,7 @@ export default function WorkspaceMembersPanel({
 
                   <div className="flex flex-wrap items-center gap-2 sm:justify-end">
                     <span className="inline-flex items-center gap-1 rounded-full border border-line px-2.5 py-1 text-[11px] font-semibold text-quiet">
-                      <Shield size={12} />
+                      <Shield size={12} aria-hidden="true" />
                       {member.role.toLowerCase()}
                     </span>
 
@@ -120,7 +135,7 @@ export default function WorkspaceMembersPanel({
                         onClick={() => void onRemove(member)}
                         className="inline-flex items-center gap-1 rounded-md border border-line px-2.5 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-500/10 disabled:opacity-50"
                       >
-                        <UserMinus size={13} />
+                        <UserMinus size={13} aria-hidden="true" />
                         Remove
                       </button>
                     )}

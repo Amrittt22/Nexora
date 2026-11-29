@@ -9,15 +9,21 @@ export function useLabelData(
   const [labels, setLabels] = useState<Label[]>([])
   const [isLoading, setIsLoading] = useState(false)
   const [isCreating, setIsCreating] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [refreshKey, setRefreshKey] = useState(0)
 
   useEffect(() => {
     if (!workspaceId) {
       setLabels([])
+      setError(null)
+      setIsLoading(false)
       return
     }
 
     let cancelled = false
     setIsLoading(true)
+    setLabels([])
+    setError(null)
 
     apiRequest<{ labels: Label[] }>(`/api/v1/workspaces/${workspaceId}/labels`)
       .then(({ labels: loaded }) => {
@@ -25,7 +31,9 @@ export function useLabelData(
       })
       .catch((error: unknown) => {
         if (!cancelled) {
-          notify(error instanceof Error ? error.message : 'Could not load labels')
+          const message = error instanceof Error ? error.message : 'Could not load labels'
+          setError(message)
+          notify(message)
         }
       })
       .finally(() => {
@@ -35,7 +43,7 @@ export function useLabelData(
     return () => {
       cancelled = true
     }
-  }, [notify, workspaceId])
+  }, [notify, refreshKey, workspaceId])
 
   async function createLabel(name: string, color: string) {
     if (!workspaceId || name.trim().length < 2) {
@@ -62,5 +70,12 @@ export function useLabelData(
     }
   }
 
-  return { labels, isLoading, isCreating, createLabel }
+  return {
+    labels,
+    isLoading,
+    isCreating,
+    error,
+    refreshLabels: () => setRefreshKey((current) => current + 1),
+    createLabel,
+  }
 }

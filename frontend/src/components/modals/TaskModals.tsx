@@ -1,12 +1,88 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { X } from 'lucide-react'
 import type { Label, Task, TaskPriority, TaskStatus, WorkspaceMember } from '../../app/types'
 import type { WorkspaceInvite } from '../../hooks/useWorkspaceInvites'
 import TaskActivityTimeline from '../tasks/TaskActivityTimeline'
 import TaskComments from '../tasks/TaskComments'
 
-function Modal({ children }: { children: ReactNode }) {
-  return <div className="fixed inset-0 z-30 grid place-items-center bg-black/40 p-4">{children}</div>
+function Modal({
+  children,
+  title,
+  onClose,
+}: {
+  children: ReactNode
+  title: string
+  onClose: () => void
+}) {
+  const dialogRef = useRef<HTMLDivElement>(null)
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
+
+  useEffect(() => {
+    const dialog = dialogRef.current
+    if (!dialog) return
+    const activeDialog = dialog
+
+    const previouslyFocused = document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null
+    const focusable = () =>
+      Array.from(
+        activeDialog.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      ).filter((element) => element.offsetParent !== null)
+
+    const initialFocus = activeDialog.querySelector<HTMLElement>('[autofocus]') ?? focusable()[0]
+    ;(initialFocus ?? activeDialog).focus()
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        onCloseRef.current()
+        return
+      }
+
+      if (event.key !== 'Tab') return
+      const elements = focusable()
+      if (elements.length === 0) {
+        event.preventDefault()
+        activeDialog.focus()
+        return
+      }
+
+      const first = elements[0]
+      const last = elements[elements.length - 1]
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault()
+        last.focus()
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault()
+        first.focus()
+      }
+    }
+
+    activeDialog.addEventListener('keydown', handleKeyDown)
+    return () => {
+      activeDialog.removeEventListener('keydown', handleKeyDown)
+      previouslyFocused?.focus()
+    }
+  }, [])
+
+  return (
+    <div className="fixed inset-0 z-30 grid place-items-center overflow-y-auto bg-black/40 p-4">
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        tabIndex={-1}
+        className="flex max-h-full w-full justify-center overflow-y-auto outline-none"
+      >
+        {children}
+      </div>
+    </div>
+  )
 }
 
 function Header({ title, subtitle, onClose }: { title: string; subtitle?: string; onClose: () => void }) {
@@ -14,19 +90,50 @@ function Header({ title, subtitle, onClose }: { title: string; subtitle?: string
 }
 
 function Actions({ loading, label, onCancel }: { loading: boolean; label: string; onCancel: () => void }) {
-  return <div className="mt-5 flex justify-end gap-2"><button type="button" onClick={onCancel} className="rounded-md border border-line px-3 py-2 text-sm text-quiet">Cancel</button><button type="submit" disabled={loading} className="rounded-md bg-brand px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">{loading ? 'Saving…' : label}</button></div>
+  return <div className="mt-5 flex justify-end gap-2"><button type="button" onClick={onCancel} disabled={loading} className="rounded-md border border-line px-3 py-2 text-sm text-quiet disabled:opacity-50">Cancel</button><button type="submit" disabled={loading} className="rounded-md bg-brand px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">{loading ? 'Saving…' : label}</button></div>
 }
 
 export function WorkspaceModal({ open, loading, onClose, onSubmit }: { open: boolean; loading: boolean; onClose: () => void; onSubmit: (name: string) => Promise<void> }) {
   const [name, setName] = useState('')
+  const [error, setError] = useState('')
   if (!open) return null
-  return <Modal><form onSubmit={(event) => { event.preventDefault(); void onSubmit(name).then(() => { setName(''); onClose() }) }} className="w-full max-w-md rounded-xl border border-line bg-panel p-5 shadow-xl"><Header title="Create a workspace" onClose={onClose} /><label className="mt-5 block text-sm font-medium">Workspace name<input autoFocus minLength={2} maxLength={80} required value={name} onChange={(event) => setName(event.target.value)} className="mt-2 h-10 w-full rounded-md border border-line bg-canvas px-3 text-sm outline-none focus:border-brand" /></label><Actions loading={loading} label="Create workspace" onCancel={onClose} /></form></Modal>
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (loading) return
+    setError('')
+    try {
+      await onSubmit(name)
+      setName('')
+      onClose()
+    } catch (submitError) {
+      setError(submitError instanceof Error ? submitError.message : 'Could not create workspace.')
+    }
+  }
+
+  return <Modal title="Create a workspace" onClose={onClose}><form onSubmit={(event) => void submit(event)} className="w-full max-w-md rounded-xl border border-line bg-panel p-5 shadow-xl"><Header title="Create a workspace" onClose={onClose} /><label className="mt-5 block text-sm font-medium">Workspace name<input autoFocus minLength={2} maxLength={80} required value={name} onChange={(event) => setName(event.target.value)} className="mt-2 h-10 w-full rounded-md border border-line bg-canvas px-3 text-sm outline-none focus:border-brand" /></label>{error && <p className="mt-3 text-sm text-rose-600" role="alert">{error}</p>}<Actions loading={loading} label="Create workspace" onCancel={onClose} /></form></Modal>
 }
 
 export function ProjectModal({ open, loading, onClose, onSubmit }: { open: boolean; loading: boolean; onClose: () => void; onSubmit: (name: string, description: string) => Promise<void> }) {
   const [name, setName] = useState(''); const [description, setDescription] = useState('')
+  const [error, setError] = useState('')
   if (!open) return null
-  return <Modal><form onSubmit={(event) => { event.preventDefault(); void onSubmit(name, description).then(() => { setName(''); setDescription(''); onClose() }) }} className="w-full max-w-md rounded-xl border border-line bg-panel p-5 shadow-xl"><Header title="Create a project" onClose={onClose} /><label className="mt-5 block text-sm font-medium">Project name<input autoFocus minLength={2} maxLength={80} required value={name} onChange={(event) => setName(event.target.value)} className="mt-2 h-10 w-full rounded-md border border-line bg-canvas px-3 text-sm outline-none focus:border-brand" /></label><label className="mt-4 block text-sm font-medium">Description<textarea maxLength={500} value={description} onChange={(event) => setDescription(event.target.value)} className="mt-2 min-h-24 w-full resize-y rounded-md border border-line bg-canvas px-3 py-2 text-sm outline-none focus:border-brand" /></label><Actions loading={loading} label="Create project" onCancel={onClose} /></form></Modal>
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (loading) return
+    setError('')
+    try {
+      await onSubmit(name, description)
+      setName('')
+      setDescription('')
+      onClose()
+    } catch (submitError) {
+      setError(submitError instanceof Error ? submitError.message : 'Could not create project.')
+    }
+  }
+
+  return <Modal title="Create a project" onClose={onClose}><form onSubmit={(event) => void submit(event)} className="w-full max-w-md rounded-xl border border-line bg-panel p-5 shadow-xl"><Header title="Create a project" onClose={onClose} /><label className="mt-5 block text-sm font-medium">Project name<input autoFocus minLength={2} maxLength={80} required value={name} onChange={(event) => setName(event.target.value)} className="mt-2 h-10 w-full rounded-md border border-line bg-canvas px-3 text-sm outline-none focus:border-brand" /></label><label className="mt-4 block text-sm font-medium">Description<textarea maxLength={500} value={description} onChange={(event) => setDescription(event.target.value)} className="mt-2 min-h-24 w-full resize-y rounded-md border border-line bg-canvas px-3 py-2 text-sm outline-none focus:border-brand" /></label>{error && <p className="mt-3 text-sm text-rose-600" role="alert">{error}</p>}<Actions loading={loading} label="Create project" onCancel={onClose} /></form></Modal>
 }
 
 type LabelPickerProps = {
@@ -40,6 +147,8 @@ type LabelPickerProps = {
   onCreateLabel: () => void
   isCreating: boolean
   isLoading: boolean
+  error: string | null
+  onRetry: () => void
 }
 
 export function InviteMemberModal({
@@ -78,7 +187,7 @@ export function InviteMemberModal({
   }
 
   return (
-    <Modal>
+    <Modal title="Invite workspace member" onClose={onClose}>
       <form
         onSubmit={(event) => void handleSubmit(event)}
         className="w-full max-w-md rounded-xl border border-line bg-panel p-5 shadow-xl"
@@ -164,11 +273,8 @@ export function InvitationLinkModal({
   }
 
   return (
-    <Modal>
+    <Modal title="Share invitation link" onClose={onClose}>
       <section
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="invitation-link-title"
         className="w-full max-w-lg rounded-xl border border-line bg-panel p-5 shadow-xl"
       >
         <Header
@@ -217,30 +323,31 @@ export function InvitationLinkModal({
 export function WorkspaceInvitesModal({
   open,
   loading,
+  error,
   workspaceName,
   invites,
   onClose,
   actionInviteId,
   onRevoke,
   onResend,
+  onRetry,
 }: {
   open: boolean
   loading: boolean
+  error: string | null
   workspaceName?: string
   invites: WorkspaceInvite[]
   onClose: () => void
   actionInviteId: string | null
   onRevoke: (inviteId: string) => Promise<void>
   onResend: (invite: WorkspaceInvite) => Promise<void>
+  onRetry: () => void
 }) {
   if (!open) return null
 
   return (
-    <Modal>
+    <Modal title="Workspace invitations" onClose={onClose}>
       <section
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="workspace-invitations-title"
         className="w-full max-w-2xl rounded-xl border border-line bg-panel p-5 shadow-xl"
       >
         <Header
@@ -251,9 +358,20 @@ export function WorkspaceInvitesModal({
 
         <div className="mt-5 max-h-[60vh] overflow-y-auto rounded-lg border border-line">
           {loading ? (
-            <p className="p-5 text-sm text-quiet">
+            <p className="p-5 text-sm text-quiet" role="status">
               Loading invitations…
             </p>
+          ) : error ? (
+            <div className="p-5" role="alert">
+              <p className="text-sm text-rose-600 dark:text-rose-400">{error}</p>
+              <button
+                type="button"
+                onClick={onRetry}
+                className="mt-3 rounded-md bg-brand px-3 py-1.5 text-xs font-semibold text-white"
+              >
+                Retry
+              </button>
+            </div>
           ) : invites.length === 0 ? (
             <div className="p-5">
               <p className="text-sm font-medium">No invitations yet</p>
@@ -351,8 +469,65 @@ export function WorkspaceInvitesModal({
   )
 }
 
-export function LabelPicker({ labels, selectedLabelIds, onToggle, newLabelName, newLabelColor, onNewLabelNameChange, onNewLabelColorChange, onCreateLabel, isCreating, isLoading }: LabelPickerProps) {
-  return <section className="mt-4 space-y-2"><div className="flex items-center justify-between"><p className="text-xs font-semibold uppercase tracking-wide text-quiet">Labels</p><span className="text-xs text-quiet">{selectedLabelIds.length} selected</span></div><div className="flex flex-wrap gap-2">{isLoading ? <span className="text-sm text-quiet">Loading labels…</span> : labels.length === 0 ? <span className="text-sm text-quiet">Create your first label below.</span> : labels.map((label) => { const selected = selectedLabelIds.includes(label.id); return <button key={label.id} type="button" onClick={() => onToggle(label.id)} className={`flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-medium ${selected ? 'bg-black/[.05] dark:bg-white/[.1]' : 'border-transparent bg-black/[.03] dark:bg-white/[.05]'}`} style={{ borderColor: selected ? label.color : undefined, color: label.color }}><span className="h-2 w-2 rounded-full" style={{ backgroundColor: label.color }} />{label.name}</button> })}</div><div className="flex items-center gap-2"><input value={newLabelName} onChange={(event) => onNewLabelNameChange(event.target.value)} placeholder="New label" maxLength={40} className="min-w-0 flex-1 rounded-md border border-line bg-transparent px-3 py-2 text-sm outline-none focus:border-brand" /><input type="color" value={newLabelColor} onChange={(event) => onNewLabelColorChange(event.target.value)} aria-label="Label color" className="h-9 w-10 cursor-pointer rounded border border-line bg-transparent p-1" /><button type="button" onClick={onCreateLabel} disabled={isCreating || newLabelName.trim().length < 2} className="rounded-md bg-brand px-3 py-2 text-sm font-medium text-white disabled:opacity-50">{isCreating ? 'Adding…' : 'Add'}</button></div></section>
+export function LabelPicker({
+  labels,
+  selectedLabelIds,
+  onToggle,
+  newLabelName,
+  newLabelColor,
+  onNewLabelNameChange,
+  onNewLabelColorChange,
+  onCreateLabel,
+  isCreating,
+  isLoading,
+  error,
+  onRetry,
+}: LabelPickerProps) {
+  return (
+    <section className="mt-4 space-y-2">
+      <div className="flex items-center justify-between">
+        <p className="text-xs font-semibold uppercase tracking-wide text-quiet">
+          Labels
+        </p>
+        <span className="text-xs text-quiet">{selectedLabelIds.length} selected</span>
+      </div>
+      {error && (
+        <div className="flex flex-wrap items-center justify-between gap-2" role="alert">
+          <p className="text-sm text-rose-600 dark:text-rose-400">{error}</p>
+          <button type="button" onClick={onRetry} className="text-sm font-semibold text-brand">
+            Retry
+          </button>
+        </div>
+      )}
+      <div className="flex flex-wrap gap-2">
+        {isLoading ? (
+          <span className="text-sm text-quiet" role="status">Loading labels…</span>
+        ) : error ? null : labels.length === 0 ? (
+          <span className="text-sm text-quiet">Create your first label below.</span>
+        ) : labels.map((label) => {
+          const selected = selectedLabelIds.includes(label.id)
+          return (
+            <button
+              key={label.id}
+              type="button"
+              aria-pressed={selected}
+              onClick={() => onToggle(label.id)}
+              className={`flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-medium ${selected ? 'bg-black/[.05] dark:bg-white/[.1]' : 'border-transparent bg-black/[.03] dark:bg-white/[.05]'}`}
+              style={{ borderColor: selected ? label.color : undefined, color: label.color }}
+            >
+              <span aria-hidden="true" className="h-2 w-2 rounded-full" style={{ backgroundColor: label.color }} />
+              {label.name}
+            </button>
+          )
+        })}
+      </div>
+      <div className="flex items-center gap-2">
+        <input aria-label="New label name" value={newLabelName} onChange={(event) => onNewLabelNameChange(event.target.value)} placeholder="New label" maxLength={40} className="min-w-0 flex-1 rounded-md border border-line bg-transparent px-3 py-2 text-sm outline-none focus:border-brand" />
+        <input type="color" value={newLabelColor} onChange={(event) => onNewLabelColorChange(event.target.value)} aria-label="Label color" className="h-9 w-10 cursor-pointer rounded border border-line bg-transparent p-1" />
+        <button type="button" onClick={onCreateLabel} disabled={isCreating || newLabelName.trim().length < 2} className="rounded-md bg-brand px-3 py-2 text-sm font-medium text-white disabled:opacity-50">{isCreating ? 'Adding…' : 'Add'}</button>
+      </div>
+    </section>
+  )
 }
 export function AssigneePicker({
   members,
@@ -378,7 +553,7 @@ export function AssigneePicker({
       </div>
 
       {isLoading ? (
-        <p className="text-sm text-quiet">Loading workspace members…</p>
+        <p className="text-sm text-quiet" role="status">Loading workspace members…</p>
       ) : members.length === 0 ? (
         <p className="text-sm text-quiet">
           No workspace members are available.
@@ -393,6 +568,7 @@ export function AssigneePicker({
               <button
                 key={member.id}
                 type="button"
+                aria-pressed={isSelected}
                 onClick={() => onToggle(member.id)}
                 className={`flex w-full items-center gap-3 rounded-md px-2.5 py-2 text-left transition ${isSelected
                     ? 'bg-brand-soft text-brand'
@@ -400,6 +576,7 @@ export function AssigneePicker({
                   }`}
               >
                 <span
+                  aria-hidden="true"
                   className={`grid h-4 w-4 shrink-0 place-items-center rounded border ${isSelected
                       ? 'border-brand bg-brand text-white'
                       : 'border-line'
@@ -436,7 +613,7 @@ function Choices({ status, priority, onStatus, onPriority }: { status: TaskStatu
   return <div className="mt-4 grid grid-cols-2 gap-3"><label className="text-sm font-medium">Status<select value={status} onChange={(event) => onStatus(event.target.value as TaskStatus)} className="mt-2 h-10 w-full rounded-md border border-line bg-canvas px-2 text-sm"><option value="TODO">Todo</option><option value="IN_PROGRESS">In progress</option><option value="DONE">Done</option></select></label><label className="text-sm font-medium">Priority<select value={priority} onChange={(event) => onPriority(event.target.value as TaskPriority)} className="mt-2 h-10 w-full rounded-md border border-line bg-canvas px-2 text-sm"><option value="LOW">Low</option><option value="MEDIUM">Medium</option><option value="HIGH">High</option></select></label></div>
 }
 
-type TaskFormLabels = Pick<LabelPickerProps, 'labels' | 'newLabelName' | 'newLabelColor' | 'onNewLabelNameChange' | 'onNewLabelColorChange' | 'onCreateLabel' | 'isCreating' | 'isLoading'>
+type TaskFormLabels = Pick<LabelPickerProps, 'labels' | 'newLabelName' | 'newLabelColor' | 'onNewLabelNameChange' | 'onNewLabelColorChange' | 'onCreateLabel' | 'isCreating' | 'isLoading' | 'error' | 'onRetry'>
 
 type TaskFormAssignees = {
   members: WorkspaceMember[]
@@ -481,30 +658,36 @@ export function CreateTaskModal({
   const [description, setDescription] = useState('')
   const [status, setStatus] = useState<TaskStatus>('TODO')
   const [priority, setPriority] = useState<TaskPriority>('MEDIUM')
+  const [error, setError] = useState('')
 
   if (!open) return null
 
   async function submit(event: FormEvent) {
     event.preventDefault()
+    if (loading) return
+    setError('')
+    try {
+      await onSubmit({
+        title,
+        description,
+        status,
+        priority,
+        labelIds: selectedLabelIds,
+        assigneeIds: selectedAssigneeIds,
+      })
 
-    await onSubmit({
-      title,
-      description,
-      status,
-      priority,
-      labelIds: selectedLabelIds,
-      assigneeIds: selectedAssigneeIds,
-    })
-
-    setTitle('')
-    setDescription('')
-    setStatus('TODO')
-    setPriority('MEDIUM')
-    onClose()
+      setTitle('')
+      setDescription('')
+      setStatus('TODO')
+      setPriority('MEDIUM')
+      onClose()
+    } catch (submitError) {
+      setError(submitError instanceof Error ? submitError.message : 'Could not create task.')
+    }
   }
 
   return (
-    <Modal>
+    <Modal title="Create a task" onClose={onClose}>
       <form
         onSubmit={(event) => void submit(event)}
         className="w-full max-w-md rounded-xl border border-line bg-panel p-5 shadow-xl"
@@ -514,6 +697,7 @@ export function CreateTaskModal({
           subtitle={`Add work to ${projectName ?? 'your project'}.`}
           onClose={onClose}
         />
+        {error && <p className="mt-3 text-sm text-rose-600" role="alert">{error}</p>}
         <label className="mt-5 block text-sm font-medium">
           Task title
           <input
@@ -602,6 +786,8 @@ export function EditTaskModal({
   const [section, setSection] = useState<
     'details' | 'activity' | 'comments'
   >('details')
+  const [error, setError] = useState('')
+  const sections = ['details', 'activity', 'comments'] as const
 
   useEffect(() => {
     if (!task) return
@@ -619,18 +805,24 @@ export function EditTaskModal({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    await onUpdate({
-      title,
-      description: description || null,
-      status,
-      priority,
-      dueDate: dueDate ? new Date(dueDate).toISOString() : null,
-    })
-    onClose()
+    if (updating) return
+    setError('')
+    try {
+      await onUpdate({
+        title,
+        description: description || null,
+        status,
+        priority,
+        dueDate: dueDate ? new Date(dueDate).toISOString() : null,
+      })
+      onClose()
+    } catch (submitError) {
+      setError(submitError instanceof Error ? submitError.message : 'Could not update task.')
+    }
   }
 
   return (
-    <Modal>
+    <Modal title="Edit task" onClose={onClose}>
       <form
         onSubmit={(event) => void submit(event)}
         className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-xl border border-line bg-panel p-5 shadow-xl"
@@ -640,14 +832,43 @@ export function EditTaskModal({
           subtitle="Update the task details and progress."
           onClose={onClose}
         />
-        <div className="mt-5 flex border-b border-line" role="tablist">
-          {(['details', 'activity', 'comments'] as const).map((item) => (
+        {error && <p className="mt-3 text-sm text-rose-600" role="alert">{error}</p>}
+        <div
+          className="mt-5 flex border-b border-line"
+          role="tablist"
+          aria-label="Task editor sections"
+        >
+          {sections.map((item, index) => (
             <button
               key={item}
               type="button"
+              id={`edit-task-tab-${item}-${task.id}`}
               role="tab"
               aria-selected={section === item}
+              aria-controls={`edit-task-panel-${task.id}`}
+              tabIndex={section === item ? 0 : -1}
               onClick={() => setSection(item)}
+              onKeyDown={(event) => {
+                let nextIndex: number | null = null
+                if (event.key === 'ArrowRight') {
+                  nextIndex = (index + 1) % sections.length
+                } else if (event.key === 'ArrowLeft') {
+                  nextIndex = (index + sections.length - 1) % sections.length
+                } else if (event.key === 'Home') {
+                  nextIndex = 0
+                } else if (event.key === 'End') {
+                  nextIndex = sections.length - 1
+                }
+
+                if (nextIndex === null) return
+                event.preventDefault()
+                setSection(sections[nextIndex])
+                const tabs =
+                  event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>(
+                    '[role="tab"]',
+                  )
+                tabs?.[nextIndex]?.focus()
+              }}
               className={`border-b-2 px-3 py-2 text-xs font-semibold capitalize ${section === item
                   ? 'border-brand text-brand'
                   : 'border-transparent text-quiet'
@@ -658,9 +879,16 @@ export function EditTaskModal({
           ))}
         </div>
 
+        <div
+          id={`edit-task-panel-${task.id}`}
+          role="tabpanel"
+          aria-labelledby={`edit-task-tab-${section}-${task.id}`}
+          tabIndex={0}
+          className="mt-5"
+        >
         {section === 'details' ? (
           <>
-            <label className="mt-5 block text-sm font-medium">
+            <label className="block text-sm font-medium">
               Task title
               <input
                 autoFocus
@@ -711,7 +939,12 @@ export function EditTaskModal({
             <div className="mt-5 flex justify-between">
               <button
                 type="button"
-                onClick={() => void onDelete()}
+                onClick={() => {
+                  setError('')
+                  void onDelete().catch((deleteError: unknown) => {
+                    setError(deleteError instanceof Error ? deleteError.message : 'Could not delete task.')
+                  })
+                }}
                 disabled={deleting}
                 className="text-sm font-semibold text-rose-600"
               >
@@ -725,18 +958,19 @@ export function EditTaskModal({
             </div>
           </>
         ) : section === 'activity' ? (
-          <div className="mt-5">
+          <>
             <TaskActivityTimeline
               taskId={task.id}
               labels={labels}
               members={members}
             />
-          </div>
+          </>
         ) : (
-          <div className="mt-5">
+          <>
             <TaskComments taskId={task.id} />
-          </div>
+          </>
         )}
+        </div>
       </form>
     </Modal>
   )

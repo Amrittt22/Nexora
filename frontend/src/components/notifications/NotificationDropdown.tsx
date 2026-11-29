@@ -1,4 +1,5 @@
 
+import { useEffect, useLayoutEffect, useState, type CSSProperties, type RefObject } from 'react'
 import {
   Bell,
   CheckCheck,
@@ -14,8 +15,12 @@ type NotificationDropdownProps = {
   unreadCount: number
   loading: boolean
   error: string | null
+  isMarkingAllRead: boolean
+  markingNotificationIds: string[]
+  anchorRef: RefObject<HTMLButtonElement>
   onMarkAsRead: (id: string) => Promise<void>
   onMarkAllAsRead: () => Promise<void>
+  onRetry: () => void
   onNotificationClick: (notification: Notification) => void
   onClose: () => void
 }
@@ -51,14 +56,81 @@ export default function NotificationDropdown({
   unreadCount,
   loading,
   error,
+  isMarkingAllRead,
+  markingNotificationIds,
+  anchorRef,
   onMarkAsRead,
   onMarkAllAsRead,
+  onRetry,
   onNotificationClick,
   onClose,
 }: NotificationDropdownProps) {
+  const [mobilePosition, setMobilePosition] = useState<CSSProperties>()
+
+  useLayoutEffect(() => {
+    function updatePosition() {
+      if (window.innerWidth > 680) {
+        setMobilePosition(undefined)
+        return
+      }
+
+      const anchor = anchorRef.current
+      if (!anchor) return
+
+      const bounds = anchor.getBoundingClientRect()
+      const width = Math.min(380, window.innerWidth - 24)
+      const left = Math.max(
+        12,
+        Math.min(bounds.right - width, window.innerWidth - width - 12),
+      )
+      const top = Math.max(
+        8,
+        Math.min(bounds.bottom + 8, window.innerHeight - 160),
+      )
+
+      setMobilePosition({
+        position: 'fixed',
+        top,
+        left,
+        right: 'auto',
+        marginTop: 0,
+        width,
+        maxWidth: width,
+        maxHeight: Math.max(0, window.innerHeight - top - 8),
+      })
+    }
+
+    updatePosition()
+    window.addEventListener('resize', updatePosition)
+    window.addEventListener('scroll', updatePosition, true)
+
+    return () => {
+      window.removeEventListener('resize', updatePosition)
+      window.removeEventListener('scroll', updatePosition, true)
+    }
+  }, [anchorRef])
+
+  useEffect(() => {
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key !== 'Escape') return
+      event.preventDefault()
+      onClose()
+      anchorRef.current?.focus()
+    }
+
+    document.addEventListener('keydown', handleKeyDown)
+    return () => document.removeEventListener('keydown', handleKeyDown)
+  }, [anchorRef, onClose])
+
   return (
-    <div className="absolute right-0 top-full z-50 mt-3 w-[380px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900">
-      <div className="flex items-center justify-between border-b border-slate-200 px-4 py-4 dark:border-slate-700">
+    <div
+      id="notifications-panel"
+      role="region"
+      aria-label="Notifications"
+      style={mobilePosition}
+      className="notification-dropdown absolute right-0 top-full z-[70] mt-3 flex w-[380px] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900"
+    >
+      <div className="flex shrink-0 items-center justify-between border-b border-slate-200 px-4 py-4 dark:border-slate-700">
         <div>
           <h3 className="text-base font-semibold text-slate-900 dark:text-white">
             Notifications
@@ -72,11 +144,14 @@ export default function NotificationDropdown({
           {unreadCount > 0 && (
             <button
               type="button"
-              onClick={() => void onMarkAllAsRead()}
+              disabled={isMarkingAllRead}
+              onClick={() => {
+                void onMarkAllAsRead()
+              }}
               className="flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium text-indigo-600 transition hover:bg-indigo-50 dark:text-indigo-400 dark:hover:bg-slate-800"
             >
               <CheckCheck size={15} />
-              Mark all read
+              {isMarkingAllRead ? 'Marking…' : 'Mark all read'}
             </button>
           )}
 
@@ -91,14 +166,26 @@ export default function NotificationDropdown({
         </div>
       </div>
 
-      <div className="max-h-[420px] overflow-y-auto">
+      {error && notifications.length > 0 && (
+        <div className="flex items-center justify-between gap-3 border-b border-rose-200 bg-rose-50 px-4 py-2 text-xs text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/30 dark:text-rose-300" role="alert">
+          <span>{error}</span>
+          <button type="button" onClick={onRetry} disabled={loading} className="shrink-0 font-semibold underline disabled:opacity-50">
+            Retry
+          </button>
+        </div>
+      )}
+
+      <div className="max-h-[420px] min-h-0 flex-1 overflow-y-auto">
         {loading && notifications.length === 0 ? (
-          <div className="px-4 py-10 text-center text-sm text-slate-500 dark:text-slate-400">
+          <div className="px-4 py-10 text-center text-sm text-slate-500 dark:text-slate-400" role="status" aria-live="polite">
             Loading notifications...
           </div>
         ) : error && notifications.length === 0 ? (
-          <div className="px-4 py-10 text-center text-sm text-red-500">
-            {error}
+          <div className="px-4 py-10 text-center text-sm text-red-500" role="alert">
+            <p>{error}</p>
+            <button type="button" onClick={onRetry} disabled={loading} className="mt-3 font-semibold underline disabled:opacity-50">
+              Retry
+            </button>
           </div>
         ) : notifications.length === 0 ? (
           <div className="flex flex-col items-center px-4 py-12 text-center">
@@ -134,7 +221,10 @@ export default function NotificationDropdown({
                   onClick={() => onNotificationClick(notification)}
                   className="min-w-0 flex-1 text-left"
                 >
-                  <p className="text-sm leading-5 text-slate-800 dark:text-slate-200">
+                  <p className="break-words text-sm leading-5 text-slate-800 dark:text-slate-200">
+                    {!notification.isRead && (
+                      <span className="sr-only">Unread notification. </span>
+                    )}
                     {notification.message}
                   </p>
 
@@ -155,10 +245,11 @@ export default function NotificationDropdown({
                       <span className="h-2 w-2 rounded-full bg-indigo-600" />
                       <button
                         type="button"
+                        disabled={markingNotificationIds.includes(notification.id)}
                         title="Mark as read"
-                        aria-label="Mark notification as read"
+                        aria-label={`Mark as read: ${notification.message}`}
                         onClick={() => void onMarkAsRead(notification.id)}
-                        className="text-slate-400 opacity-0 transition hover:text-indigo-600 group-hover:opacity-100 dark:hover:text-indigo-400"
+                        className="text-slate-400 opacity-0 transition hover:text-indigo-600 group-hover:opacity-100 focus-visible:opacity-100 disabled:opacity-50 dark:hover:text-indigo-400"
                       >
                         <CheckCheck size={15} />
                       </button>
