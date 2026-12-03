@@ -1,11 +1,10 @@
-
 # Nexora
 
 **A Full-Stack Project Management and Team Collaboration Platform**
 
 Nexora is a full-stack collaboration platform built to help software teams organize projects, manage tasks, coordinate teammates, and track development progress.
 
-It provides workspace-based collaboration with role-based access control, task management, comments, activity history, and database-backed notifications.
+It provides workspace-based collaboration with role-based access control, task management, comments, activity history, database-backed notifications, sprint planning, and a project timeline.
 
 ## Features
 
@@ -28,13 +27,27 @@ It provides workspace-based collaboration with role-based access control, task m
 - Drag-and-drop task status updates.
 - Assign tasks to workspace members.
 - Reusable workspace labels with custom colors.
+- Server-side task search, filtering, sorting, and pagination.
 
 ### Multiple Project Views
 
+- **Overview View:** Project overview and progress information.
 - **Board View:** Organize tasks by status.
 - **List View:** View and manage tasks in a structured list.
 - **Calendar View:** Visualize tasks by due date.
-- **Overview View:** Access project overview information.
+- **Sprints View:** Create and manage project sprints, assign tasks, and track sprint progress.
+- **Timeline View:** Gantt-style project timeline showing sprint date ranges and task deadlines, with week/month navigation and filters.
+
+### Sprint Planning
+
+- Project-scoped sprints with unique names per project.
+- Sprint goals, start dates, and end dates.
+- Sprint lifecycle: PLANNED, ACTIVE, and COMPLETED.
+- Assign existing project tasks to a sprint.
+- A task can belong to at most one sprint.
+- Remove tasks from sprints without deleting the tasks.
+- Sprint progress calculated from the completion status of its assigned tasks.
+- Completing a sprint does not automatically mark unfinished tasks as DONE.
 
 ### Collaboration
 
@@ -57,10 +70,8 @@ It provides workspace-based collaboration with role-based access control, task m
 - Reusable Zod request-body validation middleware across applicable API routes.
 - Consistent API success and error response formats.
 - Frontend API clients that read standardized error messages with backward-compatible fallbacks.
-- Server-side task title/description search, status, priority, and due-date filtering with sorting and pagination for List view.
 - Keyboard-operable modal dialogs with focus trapping, Escape-to-close, and focus restoration.
-- Viewport-aware notification dropdown and responsive Settings layout with Light and Night themes.
-- Retryable load errors across tasks, notifications, workspaces, projects, members, invitations, labels, and comments; accessible loading announcements and visible submission errors.
+- Retryable load errors and accessible loading announcements across key application sections.
 - Automated backend tests using Vitest and Supertest.
 
 ## Technology Stack
@@ -136,7 +147,9 @@ Nexora/
 │       │   └── notifications/
 │       ├── features/
 │       │   ├── auth/
-│       │   └── invites/
+│       │   ├── invites/
+│       │   ├── sprints/
+│       │   └── timeline/
 │       ├── hooks/
 │       ├── lib/
 │       └── services/
@@ -152,6 +165,7 @@ Nexora/
 │       │   ├── auth/
 │       │   ├── labels/
 │       │   ├── projects/
+│       │   ├── sprints/
 │       │   ├── tasks/
 │       │   ├── workspaces/
 │       │   └── notifications/
@@ -249,10 +263,10 @@ Generate the Prisma client:
 npm run prisma7:generate
 ```
 
-Apply database migrations:
+Apply database migrations using the project's Prisma 7 executable and configuration:
 
 ```bash
-npx prisma7 migrate deploy --config prisma7.config.ts
+.\node_modules\.bin\prisma7.cmd migrate deploy --config prisma7.config.ts
 ```
 
 Start the backend:
@@ -266,8 +280,6 @@ The backend runs at:
 ```text
 http://localhost:4000
 ```
-
-Use the project's `prisma7` executable and configuration for Prisma operations.
 
 ### 6. Install frontend dependencies
 
@@ -315,7 +327,7 @@ Request bodies are validated on the backend with reusable Zod validation middlew
 
 All protected endpoints require a valid Supabase Bearer access token.
 
-The paginated task endpoint accepts `page`, `limit` (1–100), `sortBy` (`createdAt`, `updatedAt`, `dueDate`, `title`, or `priority`), `order` (`asc` or `desc`), `search`, `status`, `priority`, and `dueDate` (`WITH_DUE_DATE` or `WITHOUT_DUE_DATE`). Filters apply before pagination and the response includes matching-result pagination metadata. The unpaginated tasks endpoint remains available for Board, Calendar, and Overview views.
+The paginated task endpoint accepts `page`, `limit` (1–100), `sortBy` (`createdAt`, `updatedAt`, `dueDate`, `title`, or `priority`), `order` (`asc` or `desc`), `search`, `status`, `priority`, and `dueDate` (`WITH_DUE_DATE` or `WITHOUT_DUE_DATE`). Filters apply before pagination and the response includes matching-result pagination metadata. The unpaginated tasks endpoint remains available for Board, Calendar, Overview, Sprints, and Timeline views.
 
 ### Authentication
 
@@ -346,7 +358,7 @@ The paginated task endpoint accepts `page`, `limit` (1–100), `sortBy` (`create
 
 | Method | Endpoint | Description |
 |---|---|---|
-| GET | `/api/v1/projects/:projectId/tasks` | List project tasks |
+| GET | `/api/v1/projects/:projectId/tasks` | List project tasks, including sprint assignment |
 | GET | `/api/v1/projects/:projectId/tasks/paginated` | Filter, sort, and paginate project tasks for List view |
 | POST | `/api/v1/projects/:projectId/tasks` | Create task |
 | PATCH | `/api/v1/tasks/:taskId` | Update task |
@@ -355,6 +367,20 @@ The paginated task endpoint accepts `page`, `limit` (1–100), `sortBy` (`create
 | PUT | `/api/v1/tasks/:taskId/assignees` | Replace task assignees |
 | GET | `/api/v1/workspaces/:workspaceId/labels` | List workspace labels |
 | POST | `/api/v1/workspaces/:workspaceId/labels` | Create label |
+
+### Sprints
+
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/api/v1/projects/:projectId/sprints` | List project sprints |
+| POST | `/api/v1/projects/:projectId/sprints` | Create sprint |
+| GET | `/api/v1/projects/:projectId/sprints/:sprintId` | Get sprint details |
+| PATCH | `/api/v1/projects/:projectId/sprints/:sprintId` | Update sprint |
+| DELETE | `/api/v1/projects/:projectId/sprints/:sprintId` | Delete sprint |
+| PATCH | `/api/v1/projects/:projectId/sprints/:sprintId/start` | Start sprint |
+| PATCH | `/api/v1/projects/:projectId/sprints/:sprintId/complete` | Complete sprint |
+| PUT | `/api/v1/projects/:projectId/sprints/:sprintId/tasks` | Assign tasks to sprint |
+| DELETE | `/api/v1/projects/:projectId/sprints/:sprintId/tasks/:taskId` | Remove task from sprint |
 
 ### Task Collaboration
 
@@ -377,7 +403,7 @@ The paginated task endpoint accepts `page`, `limit` (1–100), `sortBy` (`create
 
 ## Testing
 
-The backend uses Vitest and Supertest for unit and integration testing.
+The backend uses Vitest and Supertest for automated tests.
 
 Run backend tests:
 
@@ -399,33 +425,21 @@ cd frontend
 npm run build
 ```
 
-See [`docs/phase-3-manual-regression.md`](docs/phase-3-manual-regression.md) for
-responsive, theme, accessibility, collaboration, and failure-state checks.
+The current verification includes passing backend unit tests and Timeline grouping tests, plus successful frontend and backend production builds. The full backend integration suite still requires its dedicated test environment to be brought in sync with the current Prisma schema and configured environment variables.
+
+See [`docs/phase-3-manual-regression.md`](docs/phase-3-manual-regression.md) for responsive, theme, accessibility, collaboration, and failure-state checks.
 
 ### Test Database Safety
 
-Integration tests use a dedicated local PostgreSQL database named `devflow_test`.
+Integration tests use a dedicated local PostgreSQL test database configured through the backend test environment.
 
-The test database configuration checks that the connection targets the expected local database.
-
-Never use the production Supabase database for destructive integration test operations.
+Never use the production Supabase database for destructive integration test operations. Do not run destructive migration or reset commands against production.
 
 ## Roadmap
 
-The core project management and collaboration foundation is implemented.
+**Completed:** Core project management, team collaboration, reliability foundations, sprint planning, and the project timeline.
 
-Upcoming development priorities include:
-
-- Real-time collaboration.
-- Finish the broad accessibility and responsive-design audit across all screens and target viewports.
-- Day Mode contrast improvements.
-- Automated browser-based end-to-end testing for critical user journeys.
-- Timeline and sprint planning.
-- Issue tracking.
-- Redis-based performance improvements.
-- Docker and CI/CD.
-- GitHub integration.
-- AI-powered project assistance.
+Next priorities are production readiness, automated end-to-end coverage, deployment, monitoring, and documentation. Redis, GitHub integration, issue tracking, and AI-powered project assistance remain future enhancements.
 
 See [`NEXORA_PLAN.md`](NEXORA_PLAN.md) for the detailed development roadmap.
 

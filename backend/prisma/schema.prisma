@@ -49,6 +49,12 @@ enum NotificationType {
   TASK_UPDATED
 }
 
+enum SprintStatus {
+  PLANNED
+  ACTIVE
+  COMPLETED
+}
+
 model User {
   id                    String            @id @default(cuid())
   email                 String            @unique
@@ -99,11 +105,33 @@ model Project {
   updatedAt   DateTime       @updatedAt
   tasks       Task[]
   activities  TaskActivity[]
+  sprints     Sprint[]
 
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
   @@unique([workspaceId, slug])
   @@index([workspaceId])
+}
+
+model Sprint {
+  id        String       @id @default(cuid())
+  name      String
+  goal      String?
+  startDate DateTime
+  endDate   DateTime
+  status    SprintStatus @default(PLANNED)
+
+  projectId String
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  tasks Task[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([projectId, name])
+  @@index([projectId, status])
+  @@index([projectId, startDate, endDate])
 }
 
 model Task {
@@ -125,9 +153,12 @@ model Task {
   notifications Notification[]
   creatorId     String?
   creator       User?          @relation("TaskCreator", fields: [creatorId], references: [id], onDelete: SetNull)
+  sprintId      String?
+  sprint        Sprint?        @relation(fields: [sprintId], references: [id], onDelete: SetNull)
 
   @@index([projectId])
   @@index([projectId, status])
+  @@index([sprintId])
 }
 
 model Label {

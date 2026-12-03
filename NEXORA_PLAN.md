@@ -1,17 +1,16 @@
-
 # Nexora — Product Roadmap
 
 ## 1. Product Overview
 
 Nexora is a full-stack project management and team collaboration platform designed to help software teams organize work, manage projects, collaborate with teammates, and track progress.
 
-The platform provides workspace-based collaboration with task management, role-based access control, comments, activity history, and in-app notifications.
+The platform provides workspace-based collaboration with task management, role-based access control, comments, activity history, in-app notifications, sprint planning, and a project timeline.
 
 ## 2. Current Project Status
 
-**Core collaboration foundation: Completed**
+**Phases 1–4: Functionally completed**
 
-### Completed Features
+### Completed Product Capabilities
 
 - [x] Supabase authentication: sign up, sign in, sign out, and password recovery.
 - [x] Protected Express API with server-side Supabase token verification.
@@ -21,7 +20,7 @@ The platform provides workspace-based collaboration with task management, role-b
 - [x] Task creation, editing, deletion, and status management.
 - [x] Task priorities and due dates.
 - [x] Board, List, Calendar, and Overview views.
-- [x] Task search and filtering.
+- [x] Task search, filtering, sorting, and pagination.
 - [x] Workspace labels with custom colors.
 - [x] Task assignment to workspace members.
 - [x] Workspace invitations with email delivery and acceptance.
@@ -30,14 +29,20 @@ The platform provides workspace-based collaboration with task management, role-b
 - [x] Task activity history.
 - [x] Task comments with author-based editing and deletion permissions.
 - [x] Database-backed in-app notifications.
-- [x] Task assignment, comment, and task update notification triggers.
+- [x] Assignment, comment, and task update notification triggers.
 - [x] Notification unread count and read/unread management.
-- [x] Notification dropdown integrated into the application header.
-- [x] Backend unit and integration tests for implemented functionality.
-- [x] Frontend and backend production builds verified.
-- [x] Reusable Zod request-body validation middleware applied across applicable API routes.
-- [x] Centralized API response helpers with consistent success and error formats across middleware and route handlers.
+- [x] Reusable Zod request-body validation across applicable API routes.
+- [x] Centralized API response helpers with consistent success and error formats.
 - [x] Frontend API clients updated to read standardized error messages with backward-compatible fallbacks.
+- [x] Sprint creation, editing, deletion, and lifecycle management.
+- [x] Sprint goals, date ranges, and task assignment/removal.
+- [x] Task-to-sprint relationship using the existing nullable `Task.sprintId` field.
+- [x] Sprint progress calculated from assigned task completion.
+- [x] Project Timeline with sprint date bars and task deadline markers.
+- [x] Timeline week/month navigation and sprint/task status filters.
+- [x] Timeline grouping and progress synchronization with project task data.
+- [x] Assignment and removal refresh the shared project task data.
+- [x] Task status updates synchronize across Board, List, Sprints, and Timeline.
 
 ## 3. Technology Stack
 
@@ -83,16 +88,15 @@ The platform provides workspace-based collaboration with task management, role-b
 - [x] Task update notifications.
 - [x] Notification read/unread management.
 
-Remaining improvements:
+Future collaboration enhancements:
 
-- [ ] Dedicated workspace member management screen.
 - [ ] Safe role changes for existing members.
 - [ ] Member removal with appropriate ownership safeguards.
 - [ ] Real-time task, comment, and notification updates.
 
 ### Phase 3 — Reliability and Product Quality
 
-**Status: In progress**
+**Status: Core reliability work completed; remaining quality backlog carried into production readiness**
 
 - [x] Add reusable Zod request-body validation and apply it across applicable API routes.
 - [x] Standardize API success and error response formats across backend middleware and route handlers.
@@ -102,27 +106,75 @@ Remaining improvements:
 - [x] Tighten Bearer token parsing and add unit coverage for malformed authorization headers.
 - [x] Add retryable task/notification load errors, accessible loading announcements, submission error feedback, and keyboard focus management for modal dialogs.
 - [x] Add visible retry states for workspace, project, member, invitation, label, and comment loading failures.
-- [x] Cover every supported task sort field and direction and validate task-list query inputs.
-- [x] Document the manual responsive, theme, accessibility, and failure-state regression checklist.
-- [ ] Improve keyboard navigation and accessibility.
-- [ ] Improve mobile and responsive layouts.
-- [ ] Fix Day Mode contrast issues across cards, buttons, modals, dropdowns, text, borders, and icons.
-- [ ] Complete the loading, empty, and error-state audit across all application sections.
+- [x] Cover supported task sort fields and directions and validate task-list query inputs.
+- [x] Document manual responsive, theme, accessibility, and failure-state regression checks.
 - [x] Perform a backend authorization/security review; no verified vulnerabilities were reported.
-- [ ] Add end-to-end browser tests for important user journeys.
 
-### Phase 4 — Advanced Project Planning
+Remaining quality work:
 
-**Status: Planned**
+- [ ] Broader keyboard navigation and accessibility audit.
+- [ ] Full mobile and responsive layout audit across all screens.
+- [ ] Day Mode contrast improvements across cards, buttons, modals, dropdowns, text, borders, and icons.
+- [ ] Complete loading, empty, and error-state audit across the application.
+- [ ] Add automated browser-based end-to-end tests for important user journeys.
+- [ ] Resolve the backend integration-test environment mismatch: configure required test environment variables and bring the dedicated test database schema up to date with the current Prisma migrations. Do not use or reset the production Supabase database.
 
-- [ ] Build a Timeline view.
-- [ ] Introduce sprint creation and management.
-- [ ] Add start and end dates for sprints.
-- [ ] Assign tasks to sprints.
-- [ ] Display sprint progress and completion metrics.
-- [ ] Improve project overview and analytics.
+### Phase 4 — Timeline and Sprint Planning
 
-### Phase 5 — Issue Tracking
+**Status: Completed**
+
+- [x] Add a project-level Sprint model and Prisma migration.
+- [x] Support multiple sprints per project.
+- [x] Add sprint names, goals, start dates, and end dates.
+- [x] Add PLANNED, ACTIVE, and COMPLETED sprint lifecycle states.
+- [x] Build sprint creation, editing, and deletion flows.
+- [x] Assign existing project tasks to a sprint.
+- [x] Remove tasks from a sprint without deleting the task.
+- [x] Enforce that a task and its sprint belong to the same project.
+- [x] Keep unfinished tasks unfinished when a sprint is completed.
+- [x] Calculate sprint progress from assigned task statuses.
+- [x] Build the Project Timeline (Gantt-style) view.
+- [x] Display sprint date ranges and task deadline markers.
+- [x] Add week/month navigation, Today navigation, and filters.
+- [x] Synchronize sprint assignment and task completion with the shared project task data.
+- [x] Verify sprint management, task integration, task synchronization, timeline behavior, project switching, and responsive layouts.
+
+### Phase 5 — Production Readiness and Deployment
+
+**Status: Next**
+
+#### Testing and Quality
+
+- [ ] Resolve the backend integration-test environment and schema mismatch.
+- [ ] Add end-to-end browser tests for critical user journeys.
+- [ ] Complete accessibility and keyboard navigation audits.
+- [ ] Complete responsive and mobile layout audits.
+- [ ] Resolve remaining Day Mode contrast issues.
+- [ ] Review loading, empty, and error states across the application.
+- [ ] Run a final authorization and API security review.
+
+#### Performance and Infrastructure
+
+- [ ] Review database indexes and query performance.
+- [ ] Add Redis caching where it provides measurable value.
+- [ ] Implement API rate limiting.
+- [ ] Introduce background jobs where asynchronous processing is needed.
+- [ ] Add Dockerfiles for frontend and backend.
+- [ ] Add Docker Compose for local development.
+- [ ] Set up GitHub Actions for automated builds and tests.
+- [ ] Improve structured logging, monitoring, and health checks.
+
+#### Deployment
+
+- [ ] Finalize production environment configuration.
+- [ ] Deploy the backend.
+- [ ] Deploy the frontend.
+- [ ] Configure production CORS, authentication redirect URLs, and environment variables.
+- [ ] Apply Prisma migrations safely to the production database.
+- [ ] Verify critical user journeys in the deployed environment.
+- [ ] Document deployment, rollback, and operational procedures.
+
+### Phase 6 — Issue Tracking
 
 **Status: Planned**
 
@@ -131,20 +183,6 @@ Remaining improvements:
 - [ ] Support issue labels, reporters, and assignees.
 - [ ] Add issue comments and activity history.
 - [ ] Link related issues and tasks.
-
-### Phase 6 — Performance and Infrastructure
-
-**Status: Planned**
-
-- [ ] Add Redis-based caching where useful.
-- [ ] Implement API rate limiting.
-- [ ] Introduce background jobs where asynchronous processing is needed.
-- [ ] Add Dockerfiles for frontend and backend.
-- [ ] Add Docker Compose for local development.
-- [ ] Set up GitHub Actions for automated builds and tests.
-- [ ] Improve logging, monitoring, and health checks.
-- [ ] Deploy frontend and backend.
-- [ ] Document production environment configuration and database migrations.
 
 ### Phase 7 — GitHub Integration
 
@@ -179,8 +217,14 @@ Remaining improvements:
 - Run backend tests and frontend/backend production builds after significant changes.
 - Update documentation whenever functionality or setup instructions change.
 
-## 6. Current Development Priority
+## 6. Immediate Next Steps
 
-The next development focus within **Reliability and Product Quality** is accessibility, responsive layouts, Day Mode contrast, improved loading and error states, authorization edge-case review, and end-to-end browser testing. API validation and response standardization are complete.
+The next focus is production readiness, not another large feature set.
 
-The core collaboration foundation is in place. Future work should improve the existing product before adding large integrations or AI features.
+1. Fix the dedicated backend integration-test environment without touching production data.
+2. Add browser-based end-to-end coverage for authentication, workspace/project selection, task workflows, sprint assignment, and timeline progress.
+3. Finish accessibility, responsive, and Day Mode visual audits.
+4. Review query performance, security, and operational logging.
+5. Deploy the frontend and backend and verify the production environment.
+
+Redis, issue tracking, GitHub integration, and AI-powered features remain future enhancements and should follow a stable, deployed core product.

@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "npm run prisma7:generate && tsx watch src/server.ts",
+    "dev": "npm run prisma7:generate && tsx watch src/dev-server.ts",
     "build": "npm run prisma7:generate && tsc",
     "prisma7:generate": "prisma7 generate",
     "test": "vitest run",

@@ -11,6 +11,7 @@ const taskFields = {
   status: true,
   priority: true,
   dueDate: true,
+  sprintId: true,
   projectId: true,
   createdAt: true,
   updatedAt: true,

@@ -24,7 +24,7 @@ vi.mock('../../config/prisma.js', () => ({
   },
 }))
 
-import { listTasksPaginated } from './task.service.js'
+import { listTasksForProject, listTasksPaginated } from './task.service.js'
 import type { ListTasksQuery } from './task.schemas.js'
 
 const sortCases: Array<{
@@ -222,5 +222,36 @@ describe('listTasksPaginated', () => {
         }),
       }),
     )
+  })
+})
+
+describe('listTasksForProject', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    prismaMock.projectFindFirst.mockResolvedValue({ id: 'project-id' })
+    prismaMock.taskFindMany.mockResolvedValue([])
+  })
+
+  it('selects and returns sprintId with project tasks', async () => {
+    prismaMock.taskFindMany.mockResolvedValue([
+      {
+        id: 'task-1',
+        title: 'Assigned task',
+        sprintId: 'sprint-1',
+        labels: [],
+        assignees: [],
+      },
+    ])
+
+    const result = await listTasksForProject('project-id', 'user-id')
+
+    expect(prismaMock.taskFindMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        select: expect.objectContaining({ sprintId: true }),
+      }),
+    )
+    expect(result).toEqual([
+      expect.objectContaining({ id: 'task-1', sprintId: 'sprint-1' }),
+    ])
   })
 })

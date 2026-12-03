@@ -10,6 +10,7 @@ import labelRouter from './routes/label.routes.js'
 import taskActivityRouter from './routes/task-activity.routes.js'
 import commentRouter from './routes/comment.routes.js'
 import notificationRouter from './routes/notification.routes.js'
+import sprintRouter from './routes/sprint.routes.js'
 import {
   errorHandler,
   notFoundHandler,
@@ -29,6 +30,7 @@ app.use('/api/v1', healthRouter)
 app.use('/api/v1/workspaces/:workspaceId/labels', labelRouter)
 app.use('/api/v1', commentRouter)
 app.use('/api/v1/notifications', notificationRouter)
+app.use('/api/v1/projects/:projectId/sprints', sprintRouter)
 // Handle requests that do not match any registered route.
 app.use(notFoundHandler)
 

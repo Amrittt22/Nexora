@@ -34,6 +34,7 @@ export type Task = {
   status: TaskStatus
   priority: TaskPriority
   dueDate: string | null
+  sprintId?: string | null
   projectId: string
   createdAt: string
   updatedAt: string
