@@ -6,7 +6,9 @@ import { useAuth } from '../features/auth/AuthContext'
 import { signOut } from '../services/auth.service'
 import { type Workspace } from '../services/api.service'
 import { useWorkspaceData } from '../hooks/useWorkspaceData'
+import { useRealtime } from '../hooks/useRealtime'
 import { useTaskData } from '../hooks/useTaskData'
+import { useTaskRealtime } from '../hooks/useTaskRealtime'
 import { useSprintData } from '../hooks/useSprintData'
 import { useLabelData } from '../hooks/useLabelData'
 import { useWorkspaceMembers } from '../hooks/useWorkspaceMembers'
@@ -69,10 +71,17 @@ export default function App() {
 
   const notify = useCallback((message: string) => setNotice(message), [])
   const workspace = useWorkspaceData(isLoadingAuth, user?.id, notify)
-  const task = useTaskData(workspace.activeProject?.id, notify)
-  const sprint = useSprintData(workspace.activeProject?.id)
+  const projectId = workspace.activeProject?.id
+  const task = useTaskData(projectId, notify)
+  const sprint = useSprintData(projectId)
   const label = useLabelData(workspace.activeWorkspaceId, notify)
   const member = useWorkspaceMembers(workspace.activeWorkspaceId, notify)
+  useRealtime(workspace.activeWorkspace?.id ?? null)
+  const refreshTasks = useCallback(async () => {
+    task.refreshTasks()
+    task.refreshPaginatedTasks()
+  }, [task.refreshTasks, task.refreshPaginatedTasks])
+  useTaskRealtime({ projectId, onTaskChanged: refreshTasks })
 
   const [inviteModalOpen, setInviteModalOpen] = useState(false)
   const [invitesModalOpen, setInvitesModalOpen] = useState(false)

@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import { X } from 'lucide-react'
 import type { Label, Task, TaskPriority, TaskStatus, WorkspaceMember } from '../../app/types'
 import type { WorkspaceInvite } from '../../hooks/useWorkspaceInvites'
+import { useCommentData } from '../../hooks/useCommentData'
+import { useCommentRealtime } from '../../hooks/useCommentRealtime'
 import TaskActivityTimeline from '../tasks/TaskActivityTimeline'
 import TaskComments from '../tasks/TaskComments'
 
@@ -788,6 +790,13 @@ export function EditTaskModal({
   >('details')
   const [error, setError] = useState('')
   const sections = ['details', 'activity', 'comments'] as const
+  const commentData = useCommentData(task?.id ?? null)
+
+  useCommentRealtime({
+    projectId: task?.projectId,
+    taskId: task?.id,
+    onCommentChanged: commentData.loadComments,
+  })
 
   useEffect(() => {
     if (!task) return
@@ -967,7 +976,7 @@ export function EditTaskModal({
           </>
         ) : (
           <>
-            <TaskComments taskId={task.id} />
+            <TaskComments commentData={commentData} />
           </>
         )}
         </div>

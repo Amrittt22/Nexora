@@ -4,6 +4,7 @@ import type {
   CreateCommentInput,
   UpdateCommentInput,
 } from './comment.schemas.js'
+import { emitCommentChanged } from './comment.realtime.js'
 
 const commentFields = {
   id: true,
@@ -60,7 +61,7 @@ export async function createComment(
   userId: string,
   input: CreateCommentInput,
 ) {
-  return prisma.$transaction(async (transaction) => {
+  const result = await prisma.$transaction(async (transaction) => {
     const task = await transaction.task.findFirst({
       where: {
         id: taskId,
@@ -74,6 +75,7 @@ export async function createComment(
       },
       select: {
         id: true,
+        projectId: true,
         title: true,
         creatorId: true,
         assignees: {
@@ -129,8 +131,12 @@ export async function createComment(
       })
     }
 
-    return comment
+    return { comment, projectId: task.projectId }
   })
+
+  if (!result) return null
+  await emitCommentChanged(result.projectId, taskId, result.comment.id, 'created')
+  return result.comment
 }
 
 
@@ -153,20 +159,22 @@ export async function updateComment(
         },
       },
     },
-    select: { id: true },
+    select: { id: true, taskId: true, task: { select: { projectId: true } } },
   })
 
   if (!comment) {
     return null
   }
 
-  return prisma.comment.update({
+  const updated = await prisma.comment.update({
     where: { id: commentId },
     data: {
       content: input.content,
     },
     select: commentFields,
   })
+  await emitCommentChanged(comment.task.projectId, comment.taskId, commentId, 'updated')
+  return updated
 }
 
 export async function deleteComment(
@@ -187,7 +195,7 @@ export async function deleteComment(
         },
       },
     },
-    select: { id: true },
+    select: { id: true, taskId: true, task: { select: { projectId: true } } },
   })
 
   if (!comment) {
@@ -197,6 +205,8 @@ export async function deleteComment(
   await prisma.comment.delete({
     where: { id: commentId },
   })
+
+  await emitCommentChanged(comment.task.projectId, comment.taskId, commentId, 'deleted')
 
   return true
 }

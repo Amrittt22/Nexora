@@ -81,3 +81,5 @@ export function useCommentData(taskId: string | null) {
     removeComment,
   }
 }
+
+export type TaskCommentData = ReturnType<typeof useCommentData>

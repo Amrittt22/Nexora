@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { apiRequest } from '../lib/api'
 import type { DueDateFilter, Task, TaskPriority, TaskStatus } from '../app/types'
 
@@ -30,13 +30,13 @@ export function useTaskData(
   const [paginatedLoadError, setPaginatedLoadError] = useState<string | null>(null)
   const [paginatedRefreshKey, setPaginatedRefreshKey] = useState(0)
 
-  function refreshTasks() {
+  const refreshTasks = useCallback(() => {
     setTasksRefreshKey((current) => current + 1)
-  }
+  }, [])
 
-  function refreshPaginatedTasks() {
+  const refreshPaginatedTasks = useCallback(() => {
     setPaginatedRefreshKey((current) => current + 1)
-  }
+  }, [])
 
   useEffect(() => {
     if (!projectId) {

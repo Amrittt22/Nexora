@@ -1,10 +1,10 @@
 
 import { useState } from 'react'
-import { useCommentData } from '../../hooks/useCommentData'
+import type { TaskCommentData } from '../../hooks/useCommentData'
 import { useAuth } from '../../features/auth/AuthContext'
 
 type TaskCommentsProps = {
-  taskId: string
+  commentData: TaskCommentData
 }
 
 function formatCommentDate(date: string) {
@@ -14,7 +14,7 @@ function formatCommentDate(date: string) {
   })
 }
 
-export default function TaskComments({ taskId }: TaskCommentsProps) {
+export default function TaskComments({ commentData }: TaskCommentsProps) {
   const { user } = useAuth()
 
   const {
@@ -25,7 +25,7 @@ export default function TaskComments({ taskId }: TaskCommentsProps) {
     addComment,
     editComment,
     removeComment,
-  } = useCommentData(taskId)
+  } = commentData
 
   const [content, setContent] = useState('')
   const [editingCommentId, setEditingCommentId] = useState<string | null>(null)

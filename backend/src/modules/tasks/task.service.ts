@@ -4,6 +4,7 @@ import type {
   UpdateTaskInput,
   ListTasksQuery,
 } from './task.schemas.js'
+import { emitTaskChanged } from './task.realtime.js'
 const taskFields = {
   id: true,
   title: true,
@@ -181,7 +182,7 @@ export async function createTaskForProject(
   userId: string,
   input: CreateTaskInput,
 ) {
-  return prisma.$transaction(async (transaction) => {
+  const task = await prisma.$transaction(async (transaction) => {
     const project = await transaction.project.findFirst({
       where: {
         id: projectId,
@@ -227,6 +228,12 @@ export async function createTaskForProject(
 
     return formatTask(task)
   })
+
+  if (task) {
+    await emitTaskChanged(projectId, task.id, 'created')
+  }
+
+  return task
 }
 
 
@@ -235,7 +242,7 @@ export async function updateTask(
   userId: string,
   input: UpdateTaskInput,
 ) {
-  return prisma.$transaction(async (transaction) => {
+  const updatedTask = await prisma.$transaction(async (transaction) => {
     const existingTask = await transaction.task.findFirst({
       where: {
         id: taskId,
@@ -343,6 +350,12 @@ export async function updateTask(
 
     return formatTask(updatedTask)
   })
+
+  if (updatedTask) {
+    await emitTaskChanged(updatedTask.projectId, updatedTask.id, 'updated')
+  }
+
+  return updatedTask
 }
 
 
@@ -574,7 +587,7 @@ export async function setTaskAssignees(
 
 
 export async function deleteTask(taskId: string, userId: string) {
-  return prisma.$transaction(async (transaction) => {
+  const deletedTask = await prisma.$transaction(async (transaction) => {
     const existingTask = await transaction.task.findFirst({
       where: {
         id: taskId,
@@ -594,7 +607,7 @@ export async function deleteTask(taskId: string, userId: string) {
     })
 
     if (!existingTask) {
-      return false
+      return null
     }
 
     await transaction.taskActivity.create({
@@ -613,6 +626,13 @@ export async function deleteTask(taskId: string, userId: string) {
       where: { id: taskId },
     })
 
-    return true
+    return { projectId: existingTask.projectId }
   })
+
+  if (!deletedTask) {
+    return false
+  }
+
+  await emitTaskChanged(deletedTask.projectId, taskId, 'deleted')
+  return true
 }
