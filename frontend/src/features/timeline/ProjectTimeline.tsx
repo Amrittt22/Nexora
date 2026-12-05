@@ -12,8 +12,19 @@ import {
 import type { Sprint, SprintStatus } from '../../services/sprint.service'
 import type { Task, TaskStatus } from '../../app/types'
 import { getTimelineTaskGroups } from './taskGrouping'
-
-type ZoomLevel = 'week' | 'month'
+import {
+  addDays,
+  dateKey,
+  differenceInDays,
+  formatDate,
+  sprintStatusStyles as statusStyles,
+  startOfDay,
+  taskStatusLabels,
+  taskStatusStyles,
+  type TimelineDay,
+  type ZoomLevel,
+} from './timelineUtils'
+import { Legend, StatCard, TimelineGrid, TodayLine } from './TimelinePrimitives'
 
 type Props = {
   projectName: string
@@ -24,49 +35,6 @@ type Props = {
   onRetry?: () => void
   onOpenSprint?: (sprint: Sprint) => void
   onEditTask?: (task: Task) => void
-}
-
-type TimelineDay = {
-  date: Date
-  key: string
-}
-
-const DAY_MS = 24 * 60 * 60 * 1000
-
-const startOfDay = (date: Date) =>
-  new Date(date.getFullYear(), date.getMonth(), date.getDate())
-
-const addDays = (date: Date, days: number) =>
-  new Date(date.getFullYear(), date.getMonth(), date.getDate() + days)
-
-const differenceInDays = (a: Date, b: Date) =>
-  Math.round((startOfDay(a).getTime() - startOfDay(b).getTime()) / DAY_MS)
-
-const formatDate = (date: string | Date) =>
-  new Date(date).toLocaleDateString('en-IN', {
-    day: 'numeric',
-    month: 'short',
-  })
-
-const dateKey = (date: Date) =>
-  `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`
-
-const statusStyles: Record<SprintStatus, string> = {
-  PLANNED: 'bg-slate-400/20 text-slate-600 dark:text-slate-300',
-  ACTIVE: 'bg-violet-500/15 text-violet-600 dark:text-violet-300',
-  COMPLETED: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300',
-}
-
-const taskStatusStyles: Record<TaskStatus, string> = {
-  TODO: 'bg-slate-400',
-  IN_PROGRESS: 'bg-amber-400',
-  DONE: 'bg-emerald-500',
-}
-
-const taskStatusLabels: Record<TaskStatus, string> = {
-  TODO: 'Todo',
-  IN_PROGRESS: 'In progress',
-  DONE: 'Done',
 }
 
 export default function ProjectTimeline({
@@ -599,7 +567,6 @@ export default function ProjectTimeline({
         </div>
       </div>
 
-      {/* Footer */}
       <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-quiet">
         <span className="flex items-center gap-1">
           <Clock3 size={12} />
@@ -610,61 +577,5 @@ export default function ProjectTimeline({
         </span>
       </div>
     </section>
-  )
-}
-
-function StatCard({ label, value }: { label: string; value: string | number }) {
-  return (
-    <div className="rounded-xl border border-line bg-panel p-4">
-      <p className="text-[10px] font-semibold uppercase tracking-wide text-quiet">
-        {label}
-      </p>
-      <p className="mt-2 font-display text-2xl font-bold tabular-nums">
-        {value}
-      </p>
-    </div>
-  )
-}
-
-function Legend({ color, label }: { color: string; label: string }) {
-  return (
-    <span className="flex items-center gap-1.5">
-      <span className={`h-2 w-2 rounded-full ${color}`} />
-      {label}
-    </span>
-  )
-}
-
-function TimelineGrid({ days }: { days: TimelineDay[] }) {
-  return (
-    <div
-      className="pointer-events-none absolute inset-0 grid"
-      style={{
-        gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))`,
-      }}
-    >
-      {days.map(({ key }) => (
-        <div key={key} className="border-r border-line/40" />
-      ))}
-    </div>
-  )
-}
-
-function TodayLine({
-  position,
-  total,
-}: {
-  position: number
-  total: number
-}) {
-  return (
-    <div
-      className="pointer-events-none absolute inset-y-0 z-[4] border-l-2 border-rose-500"
-      style={{ left: `${((position + 0.5) / total) * 100}%` }}
-    >
-      <span className="absolute left-1 top-1 whitespace-nowrap rounded bg-rose-500 px-1.5 py-0.5 text-[8px] font-bold text-white">
-        Today
-      </span>
-    </div>
   )
 }

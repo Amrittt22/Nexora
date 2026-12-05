@@ -1,230 +1,113 @@
-# Nexora — Product Roadmap
+# Nexora — Development Plan and Roadmap
 
-## 1. Product Overview
+## Product scope
 
-Nexora is a full-stack project management and team collaboration platform designed to help software teams organize work, manage projects, collaborate with teammates, and track progress.
+Nexora is a full-stack project management and team collaboration platform for teams that need to organize work across workspaces and projects, coordinate tasks, and track delivery progress. The non-AI product scope has a target deadline of **December 31, 2026**. AI features are outside this roadmap.
 
-The platform provides workspace-based collaboration with task management, role-based access control, comments, activity history, in-app notifications, sprint planning, and a project timeline.
+## Current status
 
-## 2. Current Project Status
+### Phase 1 — Core Project Management — Completed
 
-**Phases 1–4: Functionally completed**
+- Workspace and project management.
+- Task management and organization, including status, priority, due dates, Board, List, Calendar and Overview views.
+- Task search, filtering, sorting, pagination, labels and assignees.
 
-### Completed Product Capabilities
+### Phase 2 — Team Collaboration — Completed
 
-- [x] Supabase authentication: sign up, sign in, sign out, and password recovery.
-- [x] Protected Express API with server-side Supabase token verification.
-- [x] Workspace creation, listing, and membership management foundations.
-- [x] Workspace roles: OWNER, ADMIN, and MEMBER.
-- [x] Project creation and management.
-- [x] Task creation, editing, deletion, and status management.
-- [x] Task priorities and due dates.
-- [x] Board, List, Calendar, and Overview views.
-- [x] Task search, filtering, sorting, and pagination.
-- [x] Workspace labels with custom colors.
-- [x] Task assignment to workspace members.
-- [x] Workspace invitations with email delivery and acceptance.
-- [x] Invitation listing, resend, and revocation.
-- [x] Role-based authorization for workspace operations and invitations.
-- [x] Task activity history.
-- [x] Task comments with author-based editing and deletion permissions.
-- [x] Database-backed in-app notifications.
-- [x] Assignment, comment, and task update notification triggers.
-- [x] Notification unread count and read/unread management.
-- [x] Reusable Zod request-body validation across applicable API routes.
-- [x] Centralized API response helpers with consistent success and error formats.
-- [x] Frontend API clients updated to read standardized error messages with backward-compatible fallbacks.
-- [x] Sprint creation, editing, deletion, and lifecycle management.
-- [x] Sprint goals, date ranges, and task assignment/removal.
-- [x] Task-to-sprint relationship using the existing nullable `Task.sprintId` field.
-- [x] Sprint progress calculated from assigned task completion.
-- [x] Project Timeline with sprint date bars and task deadline markers.
-- [x] Timeline week/month navigation and sprint/task status filters.
-- [x] Timeline grouping and progress synchronization with project task data.
-- [x] Assignment and removal refresh the shared project task data.
-- [x] Task status updates synchronize across Board, List, Sprints, and Timeline.
+- Workspace roles and membership (OWNER, ADMIN, MEMBER).
+- Invitation lifecycle: create, accept, list, resend and revoke.
+- Task assignment, labels, comments and task activity history.
+- Database-backed notifications, including unread count and read management.
 
-## 3. Technology Stack
+### Phase 3 — Reliability and Product Quality — Completed
 
-| Layer | Technologies |
-|---|---|
-| Frontend | React, TypeScript, Vite |
-| Styling | Tailwind CSS |
-| Backend | Node.js, Express.js, TypeScript |
-| Database | PostgreSQL (Supabase) |
-| Authentication | Supabase Auth |
-| ORM | Prisma 7 with PostgreSQL driver adapter |
-| Validation | Zod |
-| Caching / Performance | Planned: Redis (not yet integrated) |
-| Testing | Vitest, Supertest |
-| Version Control | Git, GitHub |
+- Centralized API error handling and standardized API responses.
+- Reusable Zod request validation on applicable routes.
+- Server-side task filtering, sorting and pagination.
+- Supabase authentication and protected API improvements.
+- Frontend error feedback, retry states, keyboard-operable modal behavior and accessibility improvements.
 
-## 4. Development Roadmap
+### Phase 4 — Timeline and Sprint Planning — Completed
 
-### Phase 1 — Core Project Management
+- Project-level sprint management and sprint lifecycle.
+- Task-to-sprint assignment and sprint progress tracking.
+- Gantt-style project timeline with sprint date ranges, task due dates, navigation and filters.
 
-**Status: Completed**
+### Architecture Refactoring — Completed
 
-- [x] Workspace and project management.
-- [x] Task CRUD operations.
-- [x] Board, List, Calendar, and Overview views.
-- [x] Task search and filters.
-- [x] Task labels and assignments.
-- [x] Priorities and due dates.
-- [x] Persistent application selections.
+- Feature-based frontend organization.
+- Reusable UI components extracted for layout, dialogs, workspace and task flows.
+- Frontend hooks and services separated from view components.
+- Backend task relation handling and shared task utilities extracted.
+- Workspace invitation routes separated.
+- Oversized files reduced while preserving the existing behavior.
 
-### Phase 2 — Team Collaboration
+### Real-time Collaboration — In Progress
 
-**Status: Core features completed**
+Completed:
 
-- [x] Workspace invitations and acceptance.
-- [x] Workspace role-based access control.
-- [x] Invitation listing, resend, and revocation.
-- [x] Task comments.
-- [x] Task activity history.
-- [x] Database-backed notifications.
-- [x] Assignment notifications.
-- [x] Comment notifications.
-- [x] Task update notifications.
-- [x] Notification read/unread management.
+- Live task change events.
+- Live comment change events.
 
-Future collaboration enhancements:
+Pending:
 
-- [ ] Safe role changes for existing members.
-- [ ] Member removal with appropriate ownership safeguards.
-- [ ] Real-time task, comment, and notification updates.
+- Live notification synchronization.
+- Live unread notification count synchronization.
+- Online member presence.
+- Live project and sprint changes.
+- Reconnection and resynchronization for missed changes.
+- Simultaneous-edit conflict handling.
 
-### Phase 3 — Reliability and Product Quality
+Socket.IO currently signals task and comment changes to authorized workspace rooms. The frontend responds by reloading the relevant data through REST APIs. PostgreSQL and the REST API remain the source of truth.
 
-**Status: Core reliability work completed; remaining quality backlog carried into production readiness**
+## Upcoming product features
 
-- [x] Add reusable Zod request-body validation and apply it across applicable API routes.
-- [x] Standardize API success and error response formats across backend middleware and route handlers.
-- [x] Update frontend API clients to read standardized error messages while retaining backward compatibility.
-- [x] Add server-side task sorting and pagination for List view.
-- [x] Apply task title/description search, status, priority, and due-date filters before pagination, with filtered-result metadata.
-- [x] Tighten Bearer token parsing and add unit coverage for malformed authorization headers.
-- [x] Add retryable task/notification load errors, accessible loading announcements, submission error feedback, and keyboard focus management for modal dialogs.
-- [x] Add visible retry states for workspace, project, member, invitation, label, and comment loading failures.
-- [x] Cover supported task sort fields and directions and validate task-list query inputs.
-- [x] Document manual responsive, theme, accessibility, and failure-state regression checks.
-- [x] Perform a backend authorization/security review; no verified vulnerabilities were reported.
+Work in this order:
 
-Remaining quality work:
+1. **Complete real-time collaboration:** notifications and unread counts, presence, project and sprint changes, reconnection resynchronization, and simultaneous-edit handling.
+2. **GitHub repository integration:** connect repositories to Nexora projects; display commits and pull requests; link them to tasks; show project repository activity.
+3. **Email integration:** workspace invitation emails, notification emails, due-date reminders, and transactional emails.
+4. **Google OAuth login.**
+5. **GitHub OAuth login.**
+6. **Issue tracking:** issue CRUD and lifecycle; status, priority and assignment; comments and activity; search and filtering; project/task linking; role-based authorization.
 
-- [ ] Broader keyboard navigation and accessibility audit.
-- [ ] Full mobile and responsive layout audit across all screens.
-- [ ] Day Mode contrast improvements across cards, buttons, modals, dropdowns, text, borders, and icons.
-- [ ] Complete loading, empty, and error-state audit across the application.
-- [ ] Add automated browser-based end-to-end tests for important user journeys.
-- [ ] Resolve the backend integration-test environment mismatch: configure required test environment variables and bring the dedicated test database schema up to date with the current Prisma migrations. Do not use or reset the production Supabase database.
+## Backend infrastructure — Planned
 
-### Phase 4 — Timeline and Sprint Planning
+- Redis integration and useful application caching.
+- API rate limiting.
+- Background job processing, retry with exponential backoff, failed-job handling and dead-letter queues.
+- Job priorities and concurrency controls.
+- Idempotency and worker recovery.
+- Scheduled jobs, including due-date reminders.
 
-**Status: Completed**
+## Testing and reliability — Planned
 
-- [x] Add a project-level Sprint model and Prisma migration.
-- [x] Support multiple sprints per project.
-- [x] Add sprint names, goals, start dates, and end dates.
-- [x] Add PLANNED, ACTIVE, and COMPLETED sprint lifecycle states.
-- [x] Build sprint creation, editing, and deletion flows.
-- [x] Assign existing project tasks to a sprint.
-- [x] Remove tasks from a sprint without deleting the task.
-- [x] Enforce that a task and its sprint belong to the same project.
-- [x] Keep unfinished tasks unfinished when a sprint is completed.
-- [x] Calculate sprint progress from assigned task statuses.
-- [x] Build the Project Timeline (Gantt-style) view.
-- [x] Display sprint date ranges and task deadline markers.
-- [x] Add week/month navigation, Today navigation, and filters.
-- [x] Synchronize sprint assignment and task completion with the shared project task data.
-- [x] Verify sprint management, task integration, task synchronization, timeline behavior, project switching, and responsive layouts.
+- Complete backend integration-test environment and database migration alignment.
+- Frontend automated testing and end-to-end testing.
+- Real-time and OAuth testing.
+- Background worker testing.
+- Security and authorization audit.
+- Performance testing.
+- Accessibility and responsive regression testing.
 
-### Phase 5 — Production Readiness and Deployment
+Current automated coverage is limited. The backend has Vitest unit tests and Supertest integration tests covering authentication middleware, task/sprint schemas and sorting, invitation authorization, and comment, notification and RBAC flows. The integration tests have known test-environment configuration and database-migration alignment issues; do not treat the full integration suite as passing. The frontend has a Vitest config and a timeline grouping test file, but no frontend test script or installed Vitest dependency is declared in its package manifest. Neither complete frontend test coverage nor end-to-end coverage is present.
 
-**Status: Next**
+## UI polish and deployment — Planned
 
-#### Testing and Quality
+- Landing page redesign and a consistent design system.
+- Dashboard, workspace, project, task, sprint and issue UI polish.
+- Authentication and settings polish.
+- Complete loading, empty and error states.
+- Light and dark themes.
+- Responsive mobile, tablet and desktop layouts.
+- Docker and Docker Compose.
+- GitHub Actions CI/CD.
+- Production environment configuration and frontend/backend deployment.
+- Production logging and error monitoring.
+- Documentation and production verification.
 
-- [ ] Resolve the backend integration-test environment and schema mismatch.
-- [ ] Add end-to-end browser tests for critical user journeys.
-- [ ] Complete accessibility and keyboard navigation audits.
-- [ ] Complete responsive and mobile layout audits.
-- [ ] Resolve remaining Day Mode contrast issues.
-- [ ] Review loading, empty, and error states across the application.
-- [ ] Run a final authorization and API security review.
+## Related documentation
 
-#### Performance and Infrastructure
-
-- [ ] Review database indexes and query performance.
-- [ ] Add Redis caching where it provides measurable value.
-- [ ] Implement API rate limiting.
-- [ ] Introduce background jobs where asynchronous processing is needed.
-- [ ] Add Dockerfiles for frontend and backend.
-- [ ] Add Docker Compose for local development.
-- [ ] Set up GitHub Actions for automated builds and tests.
-- [ ] Improve structured logging, monitoring, and health checks.
-
-#### Deployment
-
-- [ ] Finalize production environment configuration.
-- [ ] Deploy the backend.
-- [ ] Deploy the frontend.
-- [ ] Configure production CORS, authentication redirect URLs, and environment variables.
-- [ ] Apply Prisma migrations safely to the production database.
-- [ ] Verify critical user journeys in the deployed environment.
-- [ ] Document deployment, rollback, and operational procedures.
-
-### Phase 6 — Issue Tracking
-
-**Status: Planned**
-
-- [ ] Introduce issues as a separate entity from tasks.
-- [ ] Support issue title, description, status, and priority.
-- [ ] Support issue labels, reporters, and assignees.
-- [ ] Add issue comments and activity history.
-- [ ] Link related issues and tasks.
-
-### Phase 7 — GitHub Integration
-
-**Status: Planned**
-
-- [ ] Connect workspaces or projects to GitHub repositories.
-- [ ] Link tasks and issues to pull requests.
-- [ ] Display branch, author, review status, and checks.
-- [ ] Receive and verify GitHub webhooks.
-- [ ] Record relevant GitHub events in activity history.
-
-### Phase 8 — AI-Powered Features
-
-**Status: Future scope**
-
-- [ ] AI-powered task suggestions.
-- [ ] Break down large tasks into smaller subtasks.
-- [ ] Generate issue descriptions.
-- [ ] Summarize project activity.
-- [ ] Generate pull request summaries.
-- [ ] Assist with release notes and project documentation.
-
-## 5. Engineering Principles
-
-- Every workspace-scoped operation must verify membership and permissions on the backend.
-- Never expose Supabase secrets or database credentials to the frontend.
-- Use Prisma migrations for database schema changes.
-- Keep business logic organized into feature-based backend modules.
-- Use database transactions for operations that must succeed or fail together.
-- Validate API input using Zod.
-- Write automated tests for important service rules and authorization behavior.
-- Run backend tests and frontend/backend production builds after significant changes.
-- Update documentation whenever functionality or setup instructions change.
-
-## 6. Immediate Next Steps
-
-The next focus is production readiness, not another large feature set.
-
-1. Fix the dedicated backend integration-test environment without touching production data.
-2. Add browser-based end-to-end coverage for authentication, workspace/project selection, task workflows, sprint assignment, and timeline progress.
-3. Finish accessibility, responsive, and Day Mode visual audits.
-4. Review query performance, security, and operational logging.
-5. Deploy the frontend and backend and verify the production environment.
-
-Redis, issue tracking, GitHub integration, and AI-powered features remain future enhancements and should follow a stable, deployed core product.
+- [README](README.md) — product overview, implemented features, setup and available commands.
+- [Architecture](docs/architecture.md) — system, frontend, backend, real-time, database, auth and testing details.
+- [Phase 3 manual regression checklist](docs/phase-3-manual-regression.md) — manual quality checks.

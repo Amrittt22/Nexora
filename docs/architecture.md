@@ -1,426 +1,209 @@
 # Nexora — System Architecture
 
-## 1. Overview
+This document describes the implementation in the repository. Planned capabilities are identified as such; the detailed feature roadmap is in [`../NEXORA_PLAN.md`](../NEXORA_PLAN.md).
 
-Nexora follows a feature-oriented full-stack architecture.
+## 1. High-level architecture
 
-The application is divided into two main parts:
-
-- **Frontend:** React application responsible for the user interface, authentication state, data fetching, and user interactions.
-- **Backend:** Express REST API responsible for authentication verification, authorization, business logic, validation, and database operations.
-
-The backend communicates with PostgreSQL through Prisma 7 and its PostgreSQL driver adapter. Supabase provides authentication and hosts the PostgreSQL database.
-
-## 2. High-Level Architecture
+Nexora consists of a React and TypeScript frontend, an Express REST API, a Socket.IO real-time server, and PostgreSQL persistence accessed through Prisma 7. Supabase Auth provides user authentication. Supabase hosts the PostgreSQL database used by the configured deployment.
 
 ```mermaid
-flowchart TD
-    U[User] --> FE[React + TypeScript Frontend]
+flowchart LR
+    USER[User] --> FE[React + TypeScript frontend]
     FE --> AUTH[Supabase Auth]
-    FE --> API[Express REST API]
-    API --> MW[Authentication Middleware]
-    MW --> SVC[Feature Modules / Services]
-    SVC --> PRISMA[Prisma 7 + PostgreSQL Adapter]
-    PRISMA --> DB[(Supabase PostgreSQL)]
-    SVC --> RESP[JSON API Response]
-    RESP --> FE
+    FE -->|Bearer token, REST requests| API[Express REST API]
+    FE <-->|Authenticated task and comment events| SOCKET[Socket.IO]
+    API --> MW[Auth, validation, error middleware]
+    MW --> ROUTES[Feature routes and services]
+    ROUTES --> PRISMA[Prisma 7 + PostgreSQL adapter]
+    PRISMA <--> DB[(PostgreSQL)]
+    SOCKET -->|Verify Supabase access token| AUTH
+    SOCKET -->|Check workspace membership| DB
+    ROUTES -->|Emit task/comment changes| SOCKET
+    API -->|JSON response| FE
 ```
 
-## 3. Technology Stack
+Frontend dependencies are declared in `frontend/package.json`; backend dependencies are in `backend/package.json`. The application uses React 18, TypeScript, Vite 6, Tailwind CSS 3, Express 4, Socket.IO 4, Zod, Prisma 7 and `@prisma/adapter-pg`. Redis is not integrated.
 
-| Layer | Technology |
-|---|---|
-| Frontend framework | React |
-| Frontend language | TypeScript |
-| Build tool | Vite |
-| Styling | Tailwind CSS |
-| Backend runtime | Node.js |
-| Backend framework | Express.js |
-| Backend language | TypeScript |
-| Authentication | Supabase Auth |
-| Database | PostgreSQL via Supabase |
-| ORM | Prisma 7 |
-| Database adapter | `@prisma/adapter-pg` |
-| Validation | Zod |
-| Caching / performance | Redis |
-| Testing | Vitest and Supertest |
+## 2. Frontend architecture
 
-## 4. Frontend Architecture
-
-Frontend source code is organized by application responsibility and reusable feature logic.
-
-### Main directories
+The source root is `frontend/src/`.
 
 ```text
-frontend/src/
-├── app/
-│   ├── App.tsx
-│   └── types.ts
-├── components/
-│   ├── modals/
-│   ├── tasks/
-│   └── notifications/
-├── features/
-│   ├── auth/
-│   └── invites/
-├── hooks/
-├── lib/
-├── services/
-└── ...
+app/                    Application composition and shared app types
+components/             Shared layout, dialogs, task, notification and workspace UI
+  layout/               Sidebar and AppHeader
+  modals/               Task modal composition
+  notifications/        Notification dropdown
+  tasks/                Task views, form pickers, pagination, comments and activity
+  ui/                   Shared modal primitive
+  workspaces/           Workspace and invitation dialogs, member panel
+features/               Feature pages and feature-specific components
+  auth/                 Auth context, sign-in/up and password reset pages
+  dashboard/            Overview page
+  invites/              Invitation acceptance page
+  landing/               Landing page
+  settings/              Settings page
+  sprints/               Sprint page, form/detail components and utilities
+  timeline/              Project timeline, primitives and date/grouping utilities
+hooks/                  Data, editor-state, theme and real-time hooks
+lib/                    API and Supabase clients
+services/               REST and Socket.IO communication
+types/                   Shared type directory
+utils/                   Shared utility directory
 ```
 
-### Responsibilities
+`App.tsx` composes the authenticated application and feature flows. Pages and shared components render UI and invoke hooks. Hooks own reusable data fetching, local state and event subscriptions; services encapsulate HTTP or socket communication. `lib/api.ts` obtains the current Supabase access token and adds a Bearer header to API requests. `lib/supabase.ts` configures the frontend Supabase client.
 
-- `app/` — application shell, shared application types, and main interface composition.
-- `components/` — reusable UI components, task views, modals, and notification interface.
-- `features/` — feature-specific functionality such as authentication and invitation acceptance.
-- `hooks/` — React hooks for managing application data and UI state.
-- `lib/` — shared clients and application integrations, including Supabase.
-- `services/` — API request functions and frontend-to-backend communication.
+Notable extracted components and utilities currently present include:
 
-### Data flow
+- `components/layout/Sidebar.tsx` and `AppHeader.tsx` for the main application shell.
+- `components/workspaces/WorkspaceModals.tsx` and `InviteModals.tsx` for workspace and invitation dialogs.
+- `components/tasks/TaskFormPickers.tsx` and `TaskPaginationBar.tsx` for task form selection and paginated-list controls.
+- `features/sprints/SprintFormModal.tsx`, `SprintDetailPanel.tsx`, and `sprintUtils.ts` for sprint editing, details and helpers.
+- `features/timeline/TimelinePrimitives.tsx` and `timelineUtils.ts` for timeline UI elements and date/layout helpers.
+- `features/dashboard/OverviewPage.tsx` and `features/settings/SettingsPage.tsx` for overview and settings pages.
+- `hooks/useTaskEditorState.ts` for task editor state.
+
+The `features/projects/`, `features/tasks/`, and `features/issues/` directories exist, but currently contain placeholders rather than standalone feature implementations. The issue feature is planned.
+
+## 3. Backend architecture
+
+The backend is under `backend/`.
 
 ```text
-React Component
-      ↓
-Custom Hook
-      ↓
-Frontend Service
-      ↓
-Express REST API
-      ↓
-JSON Response
-      ↓
-Hook State Update
-      ↓
-Component Re-render
+src/
+  app.ts                  Express app and route mounting
+  server.ts               HTTP server and Socket.IO startup
+  dev-server.ts           Development environment bootstrap
+  config/                 Prisma, Supabase, realtime and test DB configuration
+  middleware/             Authentication, validation and error handling
+  modules/                Feature schemas, services and task realtime helpers
+  routes/                 REST route handlers, including workspace invitations
+  utils/                  Shared API response helpers
+  test/                   Integration setup and API integration tests
+  generated/prisma/       Generated Prisma client
+prisma/
+  schema.prisma           Prisma data model
+  migrations/             Database migration history
 ```
 
-The frontend uses the authenticated Supabase session to obtain an access token. Protected API requests send this token in the Authorization header as a Bearer token.
+Feature modules include labels, notifications, projects, sprints, tasks and workspaces; auth and issues module directories currently hold placeholders. Task implementation includes shared helpers, a task relation service, task activity, comment and realtime modules. Invitation business logic and authorization live in `modules/workspaces/`; invitation endpoints are separated in `routes/workspace-invite.routes.ts`. `config/` contains the Prisma client, Supabase clients and Socket.IO initialization.
 
-## 5. Backend Architecture
-
-The backend uses a modular structure. Business logic is grouped by feature rather than placed into one large service layer.
-
-### Main directory structure
+### REST request flow
 
 ```text
-backend/
-├── prisma/
-│   ├── schema.prisma
-│   └── migrations/
-├── src/
-│   ├── config/
-│   ├── middleware/
-│   ├── modules/
-│   │   ├── auth/
-│   │   ├── labels/
-│   │   ├── projects/
-│   │   ├── tasks/
-│   │   ├── workspaces/
-│   │   └── notifications/
-│   ├── routes/
-│   ├── test/
-│   ├── generated/
-│   │   └── prisma/
-│   ├── app.ts
-│   └── ...
-├── prisma7.config.ts
-└── prisma7.test.config.ts
+Client → Route → Middleware / validation → Feature service → Prisma → PostgreSQL
+       ← Standard JSON response ← Route / error middleware ← Service result
 ```
 
-### Responsibilities
+`app.ts` mounts feature routers under `/api/v1`. Routes apply `requireAuth` to protected operations and use Zod validation middleware where a request body has a schema. Services enforce domain and workspace access rules, perform database reads/writes through Prisma, and return results to route handlers. Shared response helpers standardize success and error payloads; centralized not-found and error handlers are registered last.
 
-- `config/` — Prisma client, Supabase clients, and test database configuration.
-- `middleware/` — authentication and request-level protection.
-- `modules/` — feature-specific business logic and service functions.
-- `routes/` — REST API endpoint definitions and request handling.
-- `test/` — backend unit and integration tests.
-- `prisma/` — database schema and migration history.
-- `generated/prisma/` — generated Prisma client.
+## 4. Real-time architecture
 
-### Request processing flow
+### Server and authentication
 
-```text
-Incoming HTTP Request
-        ↓
-Express Router
-        ↓
-Authentication Middleware
-        ↓
-Route Handler
-        ↓
-Feature Service
-        ↓
-Prisma Client
-        ↓
-PostgreSQL
-        ↓
-JSON Response
+`server.ts` creates one Node HTTP server from the Express application and attaches Socket.IO to that server. Socket.IO allows WebSocket and polling transports and uses `FRONTEND_URL` for CORS. `config/realtime.ts` initializes a Supabase client using `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`.
+
+Every socket handshake must provide an access token in `handshake.auth.token`. The server verifies it using Supabase `auth.getUser(token)` and stores the authenticated user ID in `socket.data.userId`. Invalid, expired or absent tokens fail the connection.
+
+### Workspace rooms and event delivery
+
+The client requests `workspace:join` with a workspace ID. The server does not trust the supplied ID: it queries `WorkspaceMember` for a row matching both that workspace and the authenticated socket user. Only a confirmed member joins `workspace:<workspaceId>`. `workspace:leave` removes the socket from that room. Task and comment events are broadcast to the workspace room, so connected room members receive them.
+
+```mermaid
+sequenceDiagram
+    participant UI as Frontend hooks
+    participant SVC as realtime.service.ts
+    participant IO as Socket.IO server
+    participant SB as Supabase Auth
+    participant DB as PostgreSQL via Prisma
+    participant REST as Express REST API
+
+    UI->>SVC: Connect using current session
+    SVC->>IO: Socket handshake with access token
+    IO->>SB: auth.getUser(token)
+    SB-->>IO: Verified user identity
+    IO-->>SVC: Authenticated connection
+    SVC->>IO: workspace:join(workspaceId)
+    IO->>DB: Find membership for user and workspace
+    DB-->>IO: Membership result
+    IO-->>SVC: Join acknowledged or rejected
+    REST->>DB: Persist task or comment change
+    REST->>IO: Emit task:changed or comment:changed
+    IO-->>UI: Broadcast within workspace room
+    UI->>REST: Refetch relevant task/comment data
+    REST->>DB: Read current persisted state
+    DB-->>REST: Current data
+    REST-->>UI: JSON response
 ```
 
-Protected routes use `requireAuth` middleware. The middleware validates the Supabase access token and attaches the authenticated user to `res.locals.authUser`.
+Task service change handlers emit `task:changed` with project ID, task ID, action and timestamp. Comment service handlers emit `comment:changed` with project ID, task ID, comment ID, action and timestamp. Realtime helper modules look up the project's workspace before broadcasting. The frontend `services/realtime.service.ts` maintains a socket, fetches a fresh Supabase session token on connect/reconnect, remembers joined workspace IDs and rejoins after reconnection. `hooks/useRealtime.ts` connects and joins/leaves the active workspace. `useTaskRealtime.ts` filters task events by project and asks task data to refresh; `useCommentRealtime.ts` filters by project/task and invokes the comments reload callback.
 
-Feature services use the authenticated user's ID when performing user-scoped and workspace-scoped operations.
+Socket messages carry change notices, not authoritative record data. Task and comment persistence happens through REST routes and Prisma first. After an event, the frontend reloads the relevant data over REST, so PostgreSQL remains the source of truth. Reconnection retries and rejoins rooms, but there is no history cursor or missed-event replay/snapshot protocol; a disconnect can leave stale view data until another refresh. Comment realtime hook is present for the task-comment view.
 
-## 6. Authentication and Authorization
+**Implemented:** live task and comment change events.
 
-### Authentication
+**Pending:** live notification and unread-count synchronization, online presence, live project and sprint changes, robust reconnection/resynchronization, and simultaneous-edit conflict handling. Notifications currently persist in PostgreSQL and are fetched through REST.
 
-Supabase Auth manages:
+## 5. Database architecture
 
-- User registration.
-- User sign-in.
-- Session management.
-- Sign-out.
-- Password recovery.
-- Invitation authentication flow.
+`backend/prisma/schema.prisma` is the source for the Prisma data model. PostgreSQL is accessed through Prisma 7 and the PostgreSQL adapter. Supabase Auth owns authentication identities; the application `User` model stores the Nexora user record linked by user ID in application logic.
 
-The frontend obtains the current access token from the Supabase session.
-
-The backend validates the token using Supabase's `auth.getUser()` operation.
-
-### Authorization
-
-Authentication establishes the user's identity. Authorization determines which operations the user is allowed to perform.
-
-Nexora uses workspace roles:
-
-| Role | Description |
-|---|---|
-| OWNER | Workspace ownership and privileged management operations |
-| ADMIN | Administrative workspace operations permitted by the authorization rules |
-| MEMBER | Standard workspace collaboration |
-
-Every protected workspace-scoped operation must verify workspace membership and the required permission on the backend.
-
-Task assignment validation ensures assigned users belong to the task's workspace.
-
-Invitation authorization restricts role assignment and invitation management according to the actor's workspace role.
-
-## 7. Database Architecture
-
-PostgreSQL is the primary persistent data store.
-
-Prisma 7 provides database access through the PostgreSQL driver adapter.
-
-### Main domain entities
-
-- **User:** application user associated with Supabase authentication.
-- **Workspace:** collaboration boundary for members, projects, and shared resources.
-- **WorkspaceMember:** membership and role information.
-- **WorkspaceInvite:** invitation details, status, sender, role, and expiry.
-- **Project:** project belonging to a workspace.
-- **Task:** unit of work belonging to a project.
-- **TaskAssignee:** relationship between tasks and assigned users.
-- **Label:** reusable workspace label.
-- **TaskActivity:** records important task events.
-- **TaskComment:** comments associated with tasks.
-- **Notification:** persistent notifications delivered to users.
-
-### Important relationships
+The principal models and relations are:
 
 ```mermaid
 erDiagram
-    USER ||--o{ WORKSPACE_MEMBER : joins
-    WORKSPACE ||--o{ WORKSPACE_MEMBER : contains
-    WORKSPACE ||--o{ PROJECT : owns
+    USER ||--o{ WORKSPACE_MEMBER : membership
+    WORKSPACE ||--o{ WORKSPACE_MEMBER : members
+    WORKSPACE ||--o{ WORKSPACE_INVITE : invitations
+    USER ||--o{ WORKSPACE_INVITE : sends
+    WORKSPACE ||--o{ PROJECT : contains
     PROJECT ||--o{ TASK : contains
-    USER ||--o{ TASK_ASSIGNEE : assigned
-    TASK ||--o{ TASK_ASSIGNEE : has
+    PROJECT ||--o{ SPRINT : plans
+    SPRINT o|--o{ TASK : groups
     WORKSPACE ||--o{ LABEL : defines
-    TASK ||--o{ TASK_ACTIVITY : records
-    TASK ||--o{ TASK_COMMENT : contains
-    USER ||--o{ TASK_COMMENT : writes
+    TASK ||--o{ TASK_LABEL : tagged
+    LABEL ||--o{ TASK_LABEL : applied
+    TASK ||--o{ TASK_ASSIGNEE : assigned
+    USER ||--o{ TASK_ASSIGNEE : receives
+    PROJECT ||--o{ TASK_ACTIVITY : records
+    TASK o|--o{ TASK_ACTIVITY : relates
+    USER o|--o{ TASK_ACTIVITY : acts
+    TASK ||--o{ COMMENT : has
+    USER ||--o{ COMMENT : authors
     USER ||--o{ NOTIFICATION : receives
-    TASK ||--o{ NOTIFICATION : relates_to
+    USER o|--o{ NOTIFICATION : triggers
+    TASK o|--o{ NOTIFICATION : concerns
 ```
 
-This diagram presents the main domain relationships; it is not an exhaustive rendering of every Prisma relation.
+Optional relations use `o|` at the optional end (for example, a task may have no sprint or creator). `TaskLabel` and `TaskAssignee` are explicit join models. The diagram follows the current schema and omits scalar columns and indexes for readability. Issues are not yet modeled. Schema evolution uses `backend/prisma/migrations/`; no schema changes are part of this documentation update.
 
-### Database migrations
+## 6. Authentication and authorization
 
-Database schema changes are maintained through Prisma migrations.
+- The frontend Supabase client manages sign-up, sign-in, sessions, sign-out and password recovery. Requests obtain the current access token and send it as `Authorization: Bearer ...`.
+- Express `requireAuth` parses the Bearer token and verifies it through Supabase `auth.getUser()`. The verified user is attached to the request context.
+- Workspace-scoped services and route authorization check membership and role on the backend. Workspace roles are OWNER, ADMIN and MEMBER; permissions depend on the operation.
+- Socket.IO uses the same Supabase token verification model. Workspace room joining independently verifies a matching workspace membership before admitting the socket.
+- Room event delivery is scoped by workspace. Project/task IDs in a client subscription do not grant access by themselves.
 
-- `backend/prisma/schema.prisma` defines the data model.
-- `backend/prisma/migrations/` stores migration history.
-- Prisma Client is generated from the schema.
-- Production schema changes are applied through migration deployment.
+No secret values belong in documentation. Local variable names and setup guidance are in the README and `.env.example`.
 
-Prisma 7 configuration is maintained separately in the backend configuration files. The application uses `DATABASE_URL` for its normal database connection.
+## 7. Testing architecture
 
-## 8. Task Activity History
+The backend uses Vitest. `backend/vitest.config.ts` includes `src/**/*.test.ts` and runs the shared test setup. Unit tests currently cover authentication token parsing, task and sprint schemas, task sorting, and workspace invitation authorization. Supertest integration tests under `backend/src/test/integration/` cover comments, notifications and role-based access. Backend commands are:
 
-Task activity history provides a record of important task operations.
-
-Supported activity categories include:
-
-- `TASK_CREATED`
-- `TASK_UPDATED`
-- `STATUS_CHANGED`
-- `LABELS_CHANGED`
-- `ASSIGNEES_CHANGED`
-- `TASK_DELETED`
-
-Activity records are associated with tasks and include the event information needed to display a task timeline.
-
-The task activity API exposes:
-
-```http
-GET /api/v1/tasks/:taskId/activity
+```bash
+cd backend
+npm test
+npm run test:unit
+npm run test:integration
+npm run build
 ```
 
-## 9. Task Comments
+Integration setup requires `backend/.env.test` with `TEST_DATABASE_URL`. The guard in `config/test-database.ts` only accepts PostgreSQL on `localhost` or `127.0.0.1` with database name `devflow_test`. The integration environment has known configuration and migration/schema alignment issues, so full integration success is not established. Do not point tests or migration commands at production.
 
-Comments allow workspace members to discuss tasks.
+The frontend has `frontend/vitest.config.ts` and `features/timeline/taskGrouping.test.ts`, but its package manifest declares neither a test script nor Vitest dependency. `npm run build` is the available frontend build command. No automated browser end-to-end suite is configured. Manual responsive, theme, accessibility and regression checks are listed in [`phase-3-manual-regression.md`](phase-3-manual-regression.md).
 
-Supported operations:
+## 8. Environment and startup
 
-```http
-GET    /api/v1/tasks/:taskId/comments
-POST   /api/v1/tasks/:taskId/comments
-PATCH  /api/v1/comments/:commentId
-DELETE /api/v1/comments/:commentId
-```
-
-Authorization rules:
-
-- Users must belong to the task's workspace to view or create comments.
-- Only the comment author can edit or delete their comment.
-- Comment content is trimmed, cannot be empty, and has a maximum length of 5,000 characters.
-
-Comment creation and its associated notification creation are handled transactionally.
-
-## 10. Notification Architecture
-
-Nexora uses database-backed notifications to inform users about relevant collaboration events.
-
-### Supported notification types
-
-| Type | Trigger |
-|---|---|
-| `TASK_ASSIGNED` | A user is newly assigned to a task |
-| `COMMENT_ADDED` | A comment is added to a task |
-| `TASK_UPDATED` | A task is updated |
-
-### Notification recipients
-
-- **TASK_ASSIGNED:** newly assigned users, excluding the actor.
-- **COMMENT_ADDED:** task creator and current assignees, excluding the actor.
-- **TASK_UPDATED:** task creator and current assignees, excluding the actor.
-
-Recipient IDs are deduplicated to avoid duplicate notifications when the task creator is also an assignee.
-
-### Notification processing flow
-
-```mermaid
-flowchart TD
-    A[Task or Comment Action] --> B[Feature Service]
-    B --> C[Database Transaction]
-    C --> D[Update Task or Create Comment]
-    D --> E[Determine Notification Recipients]
-    E --> F[Exclude Actor and Deduplicate]
-    F --> G[Create Notification Records]
-    G --> H[Commit Transaction]
-    H --> I[Frontend Fetches Notifications]
-    I --> J[Notification Dropdown]
-```
-
-### Notification API
-
-```http
-GET   /api/v1/notifications
-GET   /api/v1/notifications/unread-count
-PATCH /api/v1/notifications/read-all
-PATCH /api/v1/notifications/:id/read
-```
-
-Notification access is scoped to the authenticated recipient. Users cannot read or modify another user's notifications.
-
-The frontend includes:
-
-- Notification data service.
-- Notification React hook.
-- Notification dropdown.
-- Unread count indicator.
-- Individual read action.
-- Mark-all-as-read action.
-- Task navigation when the related task is available in the currently selected project.
-
-Notifications are persisted in PostgreSQL. The current implementation retrieves notification data through API requests; real-time push delivery is a future enhancement.
-
-## 11. Testing Architecture
-
-The backend uses Vitest and Supertest.
-
-### Test coverage areas
-
-- Authentication middleware behavior.
-- Workspace authorization and role checks.
-- Task and comment operations.
-- Notification listing and recipient isolation.
-- Unread notification counts.
-- Marking notifications as read.
-- Marking all notifications as read.
-- Unauthorized access handling.
-
-Supabase authentication is mocked at the authentication boundary in integration tests.
-
-### Test database safety
-
-Integration tests use a dedicated local PostgreSQL database named `devflow_test`.
-
-The test database configuration validates that the connection points to localhost and the expected test database.
-
-The test environment must never run destructive test operations against the production Supabase database.
-
-## 12. Environment Configuration
-
-### Backend
-
-The backend requires environment variables for:
-
-- PostgreSQL connection.
-- Supabase project URL.
-- Supabase server-side credentials.
-- Frontend origin.
-- API port.
-
-The test environment additionally uses `TEST_DATABASE_URL` for the dedicated local test database.
-
-### Frontend
-
-The frontend requires:
-
-- Supabase project URL.
-- Supabase publishable key.
-- Backend API URL.
-
-Never expose server-only Supabase credentials or database connection strings through frontend environment variables.
-
-## 13. Engineering Guidelines
-
-1. Keep feature logic inside the appropriate backend module.
-2. Keep route handlers focused on HTTP request and response handling.
-3. Validate external input before using it in business logic.
-4. Verify workspace membership and permissions on the backend.
-5. Use transactions for related database operations that must succeed together.
-6. Use Prisma migrations for database schema changes.
-7. Keep test data isolated from production data.
-8. Add tests for important authorization and service rules.
-9. Keep frontend services responsible for API communication.
-10. Update architecture and README documentation when the implementation changes.
-
-## 14. Future Architecture Extensions
-
-The following are planned enhancements, not part of the current verified implementation:
-
-- Redis-based caching and rate limiting.
-- Background job processing.
-- Real-time collaboration and notification delivery.
-- Sprint and timeline modules.
-- Issue tracking.
-- GitHub repository and pull request integration.
-- Docker-based deployment.
-- GitHub Actions CI/CD.
-- AI-powered project assistance.
+The backend reads `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `FRONTEND_URL` and optionally `PORT`. The frontend reads `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` and `VITE_API_URL`. Test setup additionally reads `TEST_DATABASE_URL` from the backend test environment file. Refer to the README for local setup. Never place server-only credentials in frontend variables or commit populated environment files.

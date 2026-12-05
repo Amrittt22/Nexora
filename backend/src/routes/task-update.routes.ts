@@ -3,12 +3,16 @@ import { Router } from 'express'
 import { requireAuth } from '../middleware/auth.middleware.js'
 import {
   deleteTask,
-  InvalidTaskAssigneesError,
-  InvalidTaskLabelsError,
-  setTaskAssignees,
-  setTaskLabels,
   updateTask,
 } from '../modules/tasks/task.service.js'
+import {
+  setTaskAssignees,
+  setTaskLabels,
+} from '../modules/tasks/task-relations.service.js'
+import {
+  InvalidTaskAssigneesError,
+  InvalidTaskLabelsError,
+} from '../modules/tasks/task.shared.js'
 import {
   setTaskLabelsSchema,
   setTaskAssigneesSchema,

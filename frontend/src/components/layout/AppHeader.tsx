@@ -1,0 +1,176 @@
+import type { RefObject } from 'react'
+import { Bell, ChevronDown, LogOut, Moon, Sun, Users } from 'lucide-react'
+import type { User } from '@supabase/supabase-js'
+import type { Notification } from '../../services/notification.service'
+import NotificationDropdown from '../notifications/NotificationDropdown'
+
+type AppHeaderProps = {
+  title: string
+  user: User
+  dark: boolean
+  canInviteMembers: boolean
+  hasActiveWorkspace: boolean
+  notificationsOpen: boolean
+  notificationButtonRef: RefObject<HTMLButtonElement>
+  notifications: Notification[]
+  unreadCount: number
+  loadingNotifications: boolean
+  notificationsError: string | null
+  isMarkingAllRead: boolean
+  markingNotificationIds: string[]
+  onOpenInvitesModal: () => void
+  onOpenInviteModal: () => void
+  onToggleNotifications: () => void
+  onMarkNotificationRead: (id: string) => Promise<void>
+  onMarkAllNotificationsRead: () => Promise<void>
+  onRetryNotifications: () => void
+  onNotificationClick: (notification: Notification) => Promise<void>
+  onCloseNotifications: () => void
+  onToggleTheme: () => void
+  onSignOut: () => void
+}
+
+export function AppHeader({
+  title,
+  user,
+  dark,
+  canInviteMembers,
+  hasActiveWorkspace,
+  notificationsOpen,
+  notificationButtonRef,
+  notifications,
+  unreadCount,
+  loadingNotifications,
+  notificationsError,
+  isMarkingAllRead,
+  markingNotificationIds,
+  onOpenInvitesModal,
+  onOpenInviteModal,
+  onToggleNotifications,
+  onMarkNotificationRead,
+  onMarkAllNotificationsRead,
+  onRetryNotifications,
+  onNotificationClick,
+  onCloseNotifications,
+  onToggleTheme,
+  onSignOut,
+}: AppHeaderProps) {
+  const displayName = String(user.user_metadata?.full_name || user.email || 'Account')
+  const avatarInitials = String(user.user_metadata?.full_name || user.email || 'N')
+    .split(/[\s@._-]+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0])
+    .join('')
+    .toUpperCase()
+
+  return (
+    <header className="app-header flex min-h-[76px] items-center justify-between border-b border-line bg-panel px-6 max-[680px]:px-4">
+      <div>
+        <p className="text-[10px] font-semibold uppercase tracking-[.12em] text-quiet">
+          Workspace
+        </p>
+        <h1 className="font-display text-xl font-bold">{title}</h1>
+      </div>
+
+      <div className="flex items-center gap-3">
+        {canInviteMembers && hasActiveWorkspace && (
+          <>
+            <button
+              type="button"
+              onClick={onOpenInvitesModal}
+              className="hidden items-center gap-1.5 rounded-md border border-line px-3 py-2 text-xs font-semibold text-quiet hover:bg-black/[.04] sm:flex dark:hover:bg-white/[.05]"
+            >
+              <Users size={15} />
+              Manage invitations
+            </button>
+            <button
+              type="button"
+              onClick={onOpenInviteModal}
+              className="hidden items-center gap-1.5 rounded-md border border-line px-3 py-2 text-xs font-semibold text-quiet hover:bg-black/[.04] sm:flex dark:hover:bg-white/[.05]"
+            >
+              <Users size={15} />
+              Invite member
+            </button>
+          </>
+        )}
+
+        <div className="relative">
+          <button
+            ref={notificationButtonRef}
+            type="button"
+            onClick={onToggleNotifications}
+            aria-label={
+              unreadCount > 0
+                ? `Notifications, ${unreadCount} unread`
+                : 'Notifications'
+            }
+            aria-expanded={notificationsOpen}
+            aria-controls="notifications-panel"
+            className="relative rounded-lg p-2 text-quiet transition hover:bg-black/[.05] dark:hover:bg-white/[.05]"
+          >
+            <Bell size={19} />
+
+            {unreadCount > 0 && (
+              <span
+                aria-hidden="true"
+                className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[9px] font-bold text-white"
+              >
+                {unreadCount > 99 ? '99+' : unreadCount}
+              </span>
+            )}
+          </button>
+
+          <span className="sr-only" aria-live="polite" aria-atomic="true">
+            {unreadCount} unread notifications
+          </span>
+
+          {notificationsOpen && (
+            <NotificationDropdown
+              notifications={notifications}
+              unreadCount={unreadCount}
+              loading={loadingNotifications}
+              error={notificationsError}
+              isMarkingAllRead={isMarkingAllRead}
+              markingNotificationIds={markingNotificationIds}
+              anchorRef={notificationButtonRef}
+              onMarkAsRead={onMarkNotificationRead}
+              onMarkAllAsRead={onMarkAllNotificationsRead}
+              onRetry={onRetryNotifications}
+              onNotificationClick={onNotificationClick}
+              onClose={onCloseNotifications}
+            />
+          )}
+        </div>
+
+        <button
+          type="button"
+          onClick={onToggleTheme}
+          className="shell-icon-button"
+          aria-label={`Switch to ${dark ? 'light' : 'night'} mode`}
+          title={`${dark ? 'Light' : 'Night'} mode`}
+        >
+          {dark ? <Sun size={17} /> : <Moon size={17} />}
+        </button>
+
+        <details className="profile-menu">
+          <summary aria-label="Account menu">
+            <span className="profile-avatar" aria-hidden="true">
+              {avatarInitials}
+            </span>
+            <span className="profile-label">{displayName}</span>
+            <ChevronDown size={13} aria-hidden="true" />
+          </summary>
+          <div className="profile-dropdown">
+            <strong>{String(user.user_metadata?.full_name || 'Nexora member')}</strong>
+            <small>{user.email}</small>
+            <button type="button" onClick={onSignOut}>
+              <LogOut size={14} aria-hidden="true" />
+              Sign out
+            </button>
+          </div>
+        </details>
+      </div>
+    </header>
+  )
+}

@@ -2,7 +2,7 @@
 
 **A Full-Stack Project Management and Team Collaboration Platform**
 
-Nexora is a full-stack collaboration platform built to help software teams organize projects, manage tasks, coordinate teammates, and track development progress.
+Nexora is a full-stack project management and team collaboration platform that helps software teams organize projects, coordinate work in shared workspaces, and track delivery progress. It brings tasks, team collaboration, sprint planning, and project timelines together so teams can see ownership and progress in one place.
 
 It provides workspace-based collaboration with role-based access control, task management, comments, activity history, database-backed notifications, sprint planning, and a project timeline.
 
@@ -60,6 +60,7 @@ It provides workspace-based collaboration with role-based access control, task m
 - Notification unread count.
 - Individual and bulk notification read management.
 - Task navigation from notification items when the task is available in the selected project.
+- Real-time task and comment change events for workspace members. The client reloads current data through the REST API after receiving an event.
 
 ### Engineering
 
@@ -78,29 +79,34 @@ It provides workspace-based collaboration with role-based access control, task m
 
 | Layer | Technologies |
 |---|---|
-| Frontend | React, TypeScript, Vite |
+| Frontend | React 18, TypeScript, Vite 6 |
 | Styling | Tailwind CSS |
-| Backend | Node.js, Express.js, TypeScript |
+| Real-time | Socket.IO (server and client) |
+| Backend | Node.js, Express.js 4, TypeScript |
 | Database | PostgreSQL, Supabase |
 | Authentication | Supabase Auth |
 | ORM | Prisma 7 |
-| Database Adapter | Prisma PostgreSQL Adapter |
+| Database Adapter | Prisma PostgreSQL adapter (`@prisma/adapter-pg`) |
 | Validation | Zod |
-| Caching / Performance | Planned: Redis (not yet integrated) |
 | Testing | Vitest, Supertest |
 | Version Control | Git, GitHub |
 
+Redis is a planned infrastructure addition and is not currently integrated.
+
 ## Architecture
 
-Nexora uses a separated frontend and backend architecture.
+The React frontend uses Supabase Auth, calls the Express REST API, and connects to the Socket.IO server for task and comment change notifications. The API persists application data in PostgreSQL through Prisma. Socket events prompt clients to fetch current records from the API; the database and REST API remain authoritative.
 
 ```mermaid
 flowchart TD
     U[User] --> FE[React Frontend]
     FE --> AUTH[Supabase Auth]
     FE --> API[Express REST API]
+    FE <-->|Task and comment change events| RT[Socket.IO]
+    RT --> DB[(PostgreSQL membership check)]
     API --> MW[Authentication Middleware]
     MW --> MOD[Feature Modules]
+    MOD --> RT
     MOD --> PRISMA[Prisma 7]
     PRISMA --> DB[(PostgreSQL)]
     DB --> PRISMA
@@ -142,17 +148,28 @@ Nexora/
 │   └── src/
 │       ├── app/
 │       ├── components/
+│       │   ├── layout/
 │       │   ├── modals/
 │       │   ├── tasks/
-│       │   └── notifications/
+│       │   ├── notifications/
+│       │   ├── ui/
+│       │   └── workspaces/
 │       ├── features/
 │       │   ├── auth/
+│       │   ├── dashboard/
 │       │   ├── invites/
+│       │   ├── issues/
+│       │   ├── landing/
+│       │   ├── projects/
+│       │   ├── settings/
 │       │   ├── sprints/
+│       │   ├── tasks/
 │       │   └── timeline/
 │       ├── hooks/
 │       ├── lib/
-│       └── services/
+│       ├── services/
+│       ├── types/
+│       └── utils/
 │
 ├── backend/
 │   ├── prisma/
@@ -163,6 +180,7 @@ Nexora/
 │       ├── middleware/
 │       ├── modules/
 │       │   ├── auth/
+│       │   ├── issues/
 │       │   ├── labels/
 │       │   ├── projects/
 │       │   ├── sprints/
@@ -175,7 +193,9 @@ Nexora/
 │       └── generated/
 │
 ├── docs/
-│   └── architecture.md
+│   ├── architecture.md
+│   ├── phase-3-manual-regression.md
+│   └── product-plan.md
 │
 ├── NEXORA_PLAN.md
 └── README.md
@@ -296,6 +316,10 @@ The frontend normally runs at:
 ```text
 http://localhost:5173
 ```
+
+The environment variable names shown above are read by the application and its
+configuration. Use local values for your own Supabase project; do not commit
+environment files.
 
 ## API Response Format
 
@@ -425,7 +449,21 @@ cd frontend
 npm run build
 ```
 
-The current verification includes passing backend unit tests and Timeline grouping tests, plus successful frontend and backend production builds. The full backend integration suite still requires its dedicated test environment to be brought in sync with the current Prisma schema and configured environment variables.
+Available commands are `npm test`, `npm run test:unit`, and
+`npm run test:integration` in `backend`, plus `npm run build` in both
+`backend` and `frontend`. Backend Vitest tests include auth middleware, task
+schemas and sorting, sprint schemas, invitation authorization, and Supertest
+integration coverage for comments, notifications, and role-based access.
+
+The backend test setup requires `backend/.env.test` to define
+`TEST_DATABASE_URL` for a local PostgreSQL database named `devflow_test`; a
+guard rejects other hosts or database names. The integration suite also has
+known test-environment configuration and schema/migration alignment issues, so
+the full suite should not be assumed to pass. The frontend has a Vitest
+configuration and a timeline grouping test file, but no frontend test command
+or Vitest dependency is declared in `frontend/package.json`. No automated
+browser end-to-end suite is configured. These are available commands and
+coverage notes, not claims that checks have been run or passed.
 
 See [`docs/phase-3-manual-regression.md`](docs/phase-3-manual-regression.md) for responsive, theme, accessibility, collaboration, and failure-state checks.
 
@@ -437,9 +475,11 @@ Never use the production Supabase database for destructive integration test oper
 
 ## Roadmap
 
-**Completed:** Core project management, team collaboration, reliability foundations, sprint planning, and the project timeline.
+**Completed:** Core project management, team collaboration, reliability foundations, architecture refactoring, sprint planning, and the project timeline. Task and comment change events are implemented as part of real-time collaboration.
 
-Next priorities are production readiness, automated end-to-end coverage, deployment, monitoring, and documentation. Redis, GitHub integration, issue tracking, and AI-powered project assistance remain future enhancements.
+**In progress:** Remaining real-time work includes live notifications and unread counts, online presence, live project and sprint changes, reconnection resynchronization, and simultaneous-edit conflict handling.
+
+**Planned:** GitHub repository integration, email integration, Google and GitHub OAuth, issue tracking, backend infrastructure, testing, UI polish, and deployment. The non-AI scope targets December 31, 2026; AI is outside that scope.
 
 See [`NEXORA_PLAN.md`](NEXORA_PLAN.md) for the detailed development roadmap.
 
