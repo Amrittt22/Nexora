@@ -6,6 +6,7 @@ import type {
 } from './task.schemas.js'
 import { emitTaskChanged } from './task.realtime.js'
 import { canAccessProject, formatTask, taskFields } from './task.shared.js'
+import { emitNotificationChanged } from '../notifications/notification.realtime.js'
 
 export async function listTasksForProject(
   projectId: string,
@@ -47,21 +48,21 @@ export async function listTasksPaginated(
         : {}),
     ...(search
       ? {
-          OR: [
-            {
-              title: {
-                contains: search,
-                mode: 'insensitive' as const,
-              },
+        OR: [
+          {
+            title: {
+              contains: search,
+              mode: 'insensitive' as const,
             },
-            {
-              description: {
-                contains: search,
-                mode: 'insensitive' as const,
-              },
+          },
+          {
+            description: {
+              contains: search,
+              mode: 'insensitive' as const,
             },
-          ],
-        }
+          },
+        ],
+      }
       : {}),
   }
 
@@ -198,6 +199,7 @@ export async function updateTask(
       string,
       { from: string | null; to: string | null }
     > = {}
+    const recipients = new Set<string>()
 
     for (const field of Object.keys(input) as Array<keyof UpdateTaskInput>) {
       const oldValue = existingTask[field]
@@ -236,8 +238,6 @@ export async function updateTask(
         },
       })
 
-      const recipients = new Set<string>()
-
       if (existingTask.creatorId && existingTask.creatorId !== userId) {
         recipients.add(existingTask.creatorId)
       }
@@ -261,14 +261,25 @@ export async function updateTask(
       }
     }
 
-    return formatTask(updatedTask)
+    return {
+      task: formatTask(updatedTask),
+      notificationRecipients: Array.from(recipients),
+    }
   })
 
-  if (updatedTask) {
-    await emitTaskChanged(updatedTask.projectId, updatedTask.id, 'updated')
-  }
+ if (updatedTask) {
+  await emitTaskChanged(
+    updatedTask.task.projectId,
+    updatedTask.task.id,
+    'updated',
+  )
 
-  return updatedTask
+  for (const recipientId of updatedTask.notificationRecipients) {
+    emitNotificationChanged(recipientId, 'created')
+  }
+}
+
+return updatedTask?.task ?? null
 }
 
 

@@ -4,21 +4,25 @@ import { createClient } from '@supabase/supabase-js'
 import { prisma } from './prisma.js'
 
 interface ClientToServerEvents {
-    'workspace:join': (workspaceId: string, acknowledge?: (joined: boolean) => void) => void
-    'workspace:leave': (workspaceId: string) => void
+  'workspace:join': (
+    workspaceId: string,
+    acknowledge?: (joined: boolean) => void,
+  ) => void
+  'workspace:leave': (workspaceId: string) => void
 }
 
 interface ServerToClientEvents {
-    'realtime:connected': () => void
-    'realtime:error': (message: string) => void
-    'task:changed': (payload: TaskChangedPayload) => void
-    'comment:changed': (payload: CommentChangedPayload) => void
+  'realtime:connected': () => void
+  'realtime:error': (message: string) => void
+  'task:changed': (payload: TaskChangedPayload) => void
+  'comment:changed': (payload: CommentChangedPayload) => void
+  'notification:changed': (payload: NotificationChangedPayload) => void
 }
 
-interface InterServerEvents { }
+interface InterServerEvents {}
 
 interface SocketData {
-    userId: string
+  userId: string
 }
 
 interface TaskChangedPayload {
@@ -36,124 +40,128 @@ interface CommentChangedPayload {
   occurredAt: string
 }
 
+interface NotificationChangedPayload {
+  action: 'created' | 'read' | 'read_all'
+  notificationId?: string
+  occurredAt: string
+}
+
 type NexoraSocket = Socket<
-    ClientToServerEvents,
-    ServerToClientEvents,
-    InterServerEvents,
-    SocketData
+  ClientToServerEvents,
+  ServerToClientEvents,
+  InterServerEvents,
+  SocketData
 >
 
 let io: Server<
-    ClientToServerEvents,
-    ServerToClientEvents,
-    InterServerEvents,
-    SocketData
+  ClientToServerEvents,
+  ServerToClientEvents,
+  InterServerEvents,
+  SocketData
 > | null = null
 
 export function initializeRealtime(httpServer: HttpServer) {
-    const supabaseUrl = process.env.SUPABASE_URL
-    const supabaseKey = process.env.SUPABASE_PUBLISHABLE_KEY
+  const supabaseUrl = process.env.SUPABASE_URL
+  const supabaseKey = process.env.SUPABASE_PUBLISHABLE_KEY
 
-    if (!supabaseUrl || !supabaseKey) {
-        throw new Error(
-            'Missing SUPABASE_URL or SUPABASE_PUBLISHABLE_KEY for realtime authentication',
-        )
+  if (!supabaseUrl || !supabaseKey) {
+    throw new Error(
+      'Missing SUPABASE_URL or SUPABASE_PUBLISHABLE_KEY for realtime authentication',
+    )
+  }
+
+  const supabase = createClient(supabaseUrl, supabaseKey, {
+    auth: {
+      autoRefreshToken: false,
+      persistSession: false,
+    },
+  })
+
+  io = new Server(httpServer, {
+    cors: {
+      origin: process.env.FRONTEND_URL,
+      credentials: true,
+    },
+    transports: ['websocket', 'polling'],
+  })
+
+  io.use(async (socket, next) => {
+    try {
+      const token = socket.handshake.auth?.token
+
+      if (!token || typeof token !== 'string') {
+        return next(new Error('Authentication required'))
+      }
+
+      const {
+        data: { user },
+        error,
+      } = await supabase.auth.getUser(token)
+
+      if (error || !user) {
+        return next(new Error('Invalid or expired session'))
+      }
+
+      socket.data.userId = user.id
+      next()
+    } catch {
+      next(new Error('Socket authentication failed'))
     }
+  })
 
-    const supabase = createClient(supabaseUrl, supabaseKey, {
-        auth: {
-            autoRefreshToken: false,
-            persistSession: false,
-        },
-    })
-    io = new Server(httpServer, {
-        cors: {
-            origin: process.env.FRONTEND_URL,
-            credentials: true,
-        },
-        transports: ['websocket', 'polling'],
-    })
+  io.on('connection', (socket: NexoraSocket) => {
+    // Every authenticated socket joins its own private user room.
+    void socket.join(`user:${socket.data.userId}`)
 
-    // Authenticate every socket connection using the Supabase access token.
-    io.use(async (socket, next) => {
-        try {
-            const token = socket.handshake.auth?.token
+    socket.emit('realtime:connected')
 
-            if (!token || typeof token !== 'string') {
-                return next(new Error('Authentication required'))
-            }
-
-            const {
-                data: { user },
-                error,
-            } = await supabase.auth.getUser(token)
-
-            if (error || !user) {
-                return next(new Error('Invalid or expired session'))
-            }
-
-            socket.data.userId = user.id
-            next()
-        } catch {
-            next(new Error('Socket authentication failed'))
+    socket.on('workspace:join', async (workspaceId, acknowledge) => {
+      try {
+        if (!workspaceId || typeof workspaceId !== 'string') {
+          socket.emit('realtime:error', 'Invalid workspace')
+          acknowledge?.(false)
+          return
         }
-    })
 
-    io.on('connection', (socket: NexoraSocket) => {
-        socket.emit('realtime:connected')
-
-        socket.on('workspace:join', async (workspaceId, acknowledge) => {
-            try {
-                if (!workspaceId || typeof workspaceId !== 'string') {
-                    socket.emit('realtime:error', 'Invalid workspace')
-                    acknowledge?.(false)
-                    return
-                }
-
-                // Never trust a workspace ID supplied by the client.
-                // Verify that this authenticated user belongs to it first.
-                const membership = await prisma.workspaceMember.findFirst({
-                    where: {
-                        workspaceId,
-                        userId: socket.data.userId,
-                    },
-                    select: {
-                        id: true,
-                    },
-                })
-
-                if (!membership) {
-                    socket.emit('realtime:error', 'Workspace access denied')
-                    acknowledge?.(false)
-                    return
-                }
-
-                await socket.join(`workspace:${workspaceId}`)
-                console.info(`Socket ${socket.id} joined workspace ${workspaceId}`)
-                acknowledge?.(true)
-            } catch (error) {
-                console.error('Workspace join failed:', error)
-                socket.emit('realtime:error', 'Could not join workspace')
-                acknowledge?.(false)
-            }
+        const membership = await prisma.workspaceMember.findFirst({
+          where: {
+            workspaceId,
+            userId: socket.data.userId,
+          },
+          select: { id: true },
         })
 
-        socket.on('workspace:leave', async (workspaceId) => {
-            if (typeof workspaceId === 'string') {
-                await socket.leave(`workspace:${workspaceId}`)
-            }
-        })
+        if (!membership) {
+          socket.emit('realtime:error', 'Workspace access denied')
+          acknowledge?.(false)
+          return
+        }
+
+        await socket.join(`workspace:${workspaceId}`)
+        acknowledge?.(true)
+      } catch (error) {
+        console.error('Workspace join failed:', error)
+        socket.emit('realtime:error', 'Could not join workspace')
+        acknowledge?.(false)
+      }
     })
 
-    return io
+    socket.on('workspace:leave', async (workspaceId) => {
+      if (typeof workspaceId === 'string') {
+        await socket.leave(`workspace:${workspaceId}`)
+      }
+    })
+  })
+
+  return io
 }
 
 export function getRealtimeServer() {
-    if (!io) {
-        throw new Error('Realtime server has not been initialized')
-    }
+  if (!io) {
+    throw new Error('Realtime server has not been initialized')
+  }
 
-    return io
+  return io
 }
 
 export function emitToWorkspace(
@@ -164,4 +172,13 @@ export function emitToWorkspace(
   getRealtimeServer()
     .to(`workspace:${workspaceId}`)
     .emit(event, payload)
+}
+
+export function emitToUser(
+  userId: string,
+  payload: NotificationChangedPayload,
+) {
+  getRealtimeServer()
+    .to(`user:${userId}`)
+    .emit('notification:changed', payload)
 }

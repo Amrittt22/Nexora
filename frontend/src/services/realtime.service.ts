@@ -1,4 +1,3 @@
-
 import { io, type Socket } from 'socket.io-client'
 import { supabase } from '../lib/supabase'
 
@@ -16,6 +15,11 @@ type ServerToClientEvents = {
     taskId: string
     commentId: string
     action: 'created' | 'updated' | 'deleted'
+    occurredAt: string
+  }) => void
+  'notification:changed': (payload: {
+    action: 'created' | 'read' | 'read_all'
+    notificationId?: string
     occurredAt: string
   }) => void
 }

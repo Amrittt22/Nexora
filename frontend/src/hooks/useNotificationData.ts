@@ -1,4 +1,3 @@
-
 import { useCallback, useEffect, useState } from 'react'
 import {
     fetchNotifications,
@@ -7,7 +6,7 @@ import {
     markNotificationAsRead,
     type Notification,
 } from '../services/notification.service'
-
+import { useNotificationRealtime } from './useNotificationRealtime'
 export function useNotificationData(enabled: true) {
     const [notifications, setNotifications] = useState<Notification[]>([])
     const [unreadCount, setUnreadCount] = useState(0)
@@ -100,6 +99,10 @@ export function useNotificationData(enabled: true) {
             void refreshNotifications()
         }
     }, [enabled, refreshNotifications])
+    useNotificationRealtime({
+        enabled,
+        onNotificationChanged: refreshNotifications,
+    })
     return {
         notifications,
         unreadCount,

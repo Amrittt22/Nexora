@@ -1,11 +1,10 @@
-
 import { prisma } from '../../config/prisma.js'
 import type {
   CreateCommentInput,
   UpdateCommentInput,
 } from './comment.schemas.js'
 import { emitCommentChanged } from './comment.realtime.js'
-
+import { emitNotificationChanged } from '../notifications/notification.realtime.js'
 const commentFields = {
   id: true,
   content: true,
@@ -130,15 +129,28 @@ export async function createComment(
         })),
       })
     }
-
-    return { comment, projectId: task.projectId }
+    return {
+      comment,
+      projectId: task.projectId,
+      notificationRecipients: Array.from(recipients),
+    }
   })
 
   if (!result) return null
-  await emitCommentChanged(result.projectId, taskId, result.comment.id, 'created')
+
+await emitCommentChanged(
+  result.projectId,
+  taskId,
+  result.comment.id,
+  'created',
+)
+
+for (const recipientId of result.notificationRecipients) {
+    emitNotificationChanged(recipientId, 'created')
+  }
+
   return result.comment
 }
-
 
 export async function updateComment(
   commentId: string,

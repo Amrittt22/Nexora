@@ -5,6 +5,7 @@ import {
   InvalidTaskLabelsError,
   taskFields,
 } from './task.shared.js'
+import { emitNotificationChanged } from '../notifications/notification.realtime.js'
 
 export async function setTaskLabels(
   taskId: string,
@@ -111,50 +112,33 @@ export async function setTaskAssignees(
   userId: string,
   assigneeIds: string[],
 ) {
-  return prisma.$transaction(async (transaction) => {
+  const result = await prisma.$transaction(async (transaction) => {
     const task = await transaction.task.findFirst({
       where: {
         id: taskId,
         project: {
           workspace: {
-            members: {
-              some: { userId },
-            },
+            members: { some: { userId } },
           },
         },
       },
       select: {
         id: true,
         title: true,
-        creatorId: true,
         projectId: true,
-        assignees: {
-          select: {
-            userId: true,
-          },
-        },
-        project: {
-          select: {
-            workspaceId: true,
-          },
-        },
+        assignees: { select: { userId: true } },
+        project: { select: { workspaceId: true } },
       },
     })
 
-    if (!task) {
-      return null
-    }
+    if (!task) return null
 
     const matchingMembers = await transaction.workspaceMember.findMany({
       where: {
         workspaceId: task.project.workspaceId,
-        userId: {
-          in: assigneeIds,
-        },
+        userId: { in: assigneeIds },
       },
-      select: {
-        userId: true,
-      },
+      select: { userId: true },
     })
 
     if (matchingMembers.length !== assigneeIds.length) {
@@ -174,9 +158,7 @@ export async function setTaskAssignees(
     )
 
     await transaction.taskAssignee.deleteMany({
-      where: {
-        taskId,
-      },
+      where: { taskId },
     })
 
     if (assigneeIds.length > 0) {
@@ -195,15 +177,11 @@ export async function setTaskAssignees(
           projectId: task.projectId,
           actorId: userId,
           type: 'ASSIGNEES_CHANGED',
-          details: {
-            addedUserIds,
-            removedUserIds,
-          },
+          details: { addedUserIds, removedUserIds },
         },
       })
     }
 
-    // Notify newly assigned users, excluding the person assigning them.
     const notificationRecipients = addedUserIds.filter(
       (assigneeId) => assigneeId !== userId,
     )
@@ -221,12 +199,21 @@ export async function setTaskAssignees(
     }
 
     const updatedTask = await transaction.task.findUniqueOrThrow({
-      where: {
-        id: taskId,
-      },
+      where: { id: taskId },
       select: taskFields,
     })
 
-    return formatTask(updatedTask)
+    return {
+      task: formatTask(updatedTask),
+      notificationRecipients,
+    }
   })
+
+  if (!result) return null
+
+  for (const recipientId of result.notificationRecipients) {
+    emitNotificationChanged(recipientId, 'created')
+  }
+
+  return result.task
 }

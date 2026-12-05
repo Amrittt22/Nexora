@@ -1,5 +1,5 @@
 import { prisma } from '../../config/prisma.js'
-
+import { emitNotificationChanged } from './notification.realtime.js'
 export const getNotifications = async (
   userId: string,
   page = 1,
@@ -66,26 +66,28 @@ export const markNotificationAsRead = async (
       recipientId: userId,
       isRead: false,
     },
-    data: {
-      isRead: true,
-    },
+    data: { isRead: true },
   })
+
+  if (result.count > 0) {
+    emitNotificationChanged(userId, 'read', notificationId)
+  }
 
   return result.count > 0
 }
 
-export const markAllNotificationsAsRead = async (
-  userId: string,
-) => {
+export const markAllNotificationsAsRead = async (userId: string) => {
   const result = await prisma.notification.updateMany({
     where: {
       recipientId: userId,
       isRead: false,
     },
-    data: {
-      isRead: true,
-    },
+    data: { isRead: true },
   })
+
+  if (result.count > 0) {
+    emitNotificationChanged(userId, 'read_all')
+  }
 
   return result.count
 }
