@@ -8,6 +8,7 @@ import {
   Home,
   Inbox,
   Settings2,
+  Trash2,
   Users,
 } from 'lucide-react'
 import type { Workspace } from '../../services/api.service'
@@ -32,6 +33,8 @@ export function Sidebar({
   isLoading,
   onWorkspace,
   onProject,
+  canDeleteProjects,
+  onDeleteProject,
   onAddWorkspace,
   onAddProject,
   onTab,
@@ -45,6 +48,8 @@ export function Sidebar({
   isLoading: boolean
   onWorkspace: (id: string) => void
   onProject: (id: string) => void
+  canDeleteProjects: boolean
+  onDeleteProject: (id: string) => void
   onAddWorkspace: () => void
   onAddProject: () => void
   onTab: (tab: string) => void
@@ -138,21 +143,33 @@ export function Sidebar({
           </p>
         ) : (
           projects.map((item) => (
-            <button
-              type="button"
-              key={item.id}
-              onClick={() => onProject(item.id)}
-              aria-label={`Open ${item.name} project`}
-              aria-pressed={activeProjectId === item.id}
-              className={`flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-xs max-[680px]:justify-center ${
-                activeProjectId === item.id
-                  ? 'bg-brand-soft font-semibold text-brand'
-                  : 'text-quiet hover:bg-canvas'
-              }`}
-            >
-              <FolderKanban size={14} aria-hidden="true" />
-              <span className="truncate max-[680px]:hidden">{item.name}</span>
-            </button>
+            <div key={item.id} className="group flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => onProject(item.id)}
+                aria-label={`Open ${item.name} project`}
+                aria-pressed={activeProjectId === item.id}
+                className={`flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left text-xs max-[680px]:justify-center ${
+                  activeProjectId === item.id
+                    ? 'bg-brand-soft font-semibold text-brand'
+                    : 'text-quiet hover:bg-canvas'
+                }`}
+              >
+                <FolderKanban size={14} aria-hidden="true" />
+                <span className="truncate max-[680px]:hidden">{item.name}</span>
+              </button>
+              {canDeleteProjects && (
+                <button
+                  type="button"
+                  onClick={() => onDeleteProject(item.id)}
+                  aria-label={`Delete ${item.name} project`}
+                  title={`Delete ${item.name}`}
+                  className="grid h-8 w-8 shrink-0 place-items-center rounded-md text-quiet hover:bg-rose-50 hover:text-rose-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand dark:hover:bg-rose-950/40"
+                >
+                  <Trash2 size={14} aria-hidden="true" />
+                </button>
+              )}
+            </div>
           ))
         )}
       </div>

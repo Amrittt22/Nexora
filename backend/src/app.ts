@@ -3,6 +3,7 @@ import express from 'express'
 import authRouter from './routes/auth.routes.js'
 import healthRouter from './routes/health.routes.js'
 import projectRouter from './routes/project.routes.js'
+import projectDeletionRouter from './routes/project-deletion.routes.js'
 import taskRouter from './routes/task.routes.js'
 import workspaceRouter from './routes/workspace.routes.js'
 import taskUpdateRouter from './routes/task-update.routes.js'
@@ -23,6 +24,7 @@ app.use(express.json())
 app.use('/api/v1/auth', authRouter)
 app.use('/api/v1/workspaces', workspaceRouter)
 app.use('/api/v1/workspaces/:workspaceId/projects', projectRouter)
+app.use('/api/v1/projects', projectDeletionRouter)
 app.use('/api/v1/projects/:projectId/tasks', taskRouter)
 app.use('/api/v1/tasks', taskActivityRouter)
 app.use('/api/v1/tasks', taskUpdateRouter)

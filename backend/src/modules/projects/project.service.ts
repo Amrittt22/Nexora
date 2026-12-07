@@ -73,3 +73,44 @@ export async function createProjectForWorkspace(
     })
   })
 }
+
+export class ProjectDeletionPermissionError extends Error {
+  constructor() {
+    super('Only workspace owners and administrators can delete projects')
+    this.name = 'ProjectDeletionPermissionError'
+  }
+}
+
+export async function deleteProjectForUser(
+  projectId: string,
+  userId: string,
+) {
+  return prisma.$transaction(async (transaction) => {
+    const project = await transaction.project.findUnique({
+      where: { id: projectId },
+      select: { id: true, workspaceId: true },
+    })
+
+    if (!project) return null
+
+    const membership = await transaction.workspaceMember.findUnique({
+      where: {
+        userId_workspaceId: {
+          userId,
+          workspaceId: project.workspaceId,
+        },
+      },
+      select: { role: true },
+    })
+
+    // Treat projects outside the actor's workspaces as unavailable.
+    if (!membership) return null
+    if (membership.role === 'MEMBER') {
+      throw new ProjectDeletionPermissionError()
+    }
+
+    await transaction.project.delete({ where: { id: project.id } })
+
+    return project
+  })
+}

@@ -182,6 +182,24 @@ export function useWorkspaceData(
     }
   }
 
+  function removeProject(projectId: string) {
+    const remaining = projects.filter((project) => project.id !== projectId)
+    setProjects(remaining)
+
+    if (activeProjectId !== projectId) return
+
+    const fallbackProjectId = remaining[0]?.id ?? ''
+    setActiveProjectId(fallbackProjectId)
+    if (fallbackProjectId && activeWorkspaceId) {
+      localStorage.setItem(
+        projectStorageKey(activeWorkspaceId),
+        fallbackProjectId,
+      )
+    } else if (activeWorkspaceId) {
+      localStorage.removeItem(projectStorageKey(activeWorkspaceId))
+    }
+  }
+
   return {
     workspaces,
     projects,
@@ -207,5 +225,6 @@ export function useWorkspaceData(
     },
     createWorkspace,
     createProject,
+    removeProject,
   }
 }

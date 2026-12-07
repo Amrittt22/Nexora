@@ -27,6 +27,7 @@ interface UseProjectSprintRealtimeOptions {
   workspaceId: string | null | undefined
   projectId: string | null | undefined
   onProjectsChanged: () => void
+  onProjectDeleted: (projectId: string) => void
   onSprintsChanged: () => void
   onTasksChanged: () => void
 }
@@ -35,11 +36,13 @@ export function useProjectSprintRealtime({
   workspaceId,
   projectId,
   onProjectsChanged,
+  onProjectDeleted,
   onSprintsChanged,
   onTasksChanged,
 }: UseProjectSprintRealtimeOptions) {
   const callbacksRef = useRef({
     onProjectsChanged,
+    onProjectDeleted,
     onSprintsChanged,
     onTasksChanged,
   })
@@ -47,10 +50,11 @@ export function useProjectSprintRealtime({
   useEffect(() => {
     callbacksRef.current = {
       onProjectsChanged,
+      onProjectDeleted,
       onSprintsChanged,
       onTasksChanged,
     }
-  }, [onProjectsChanged, onSprintsChanged, onTasksChanged])
+  }, [onProjectsChanged, onProjectDeleted, onSprintsChanged, onTasksChanged])
 
   useEffect(() => {
     if (!workspaceId) return
@@ -64,7 +68,11 @@ export function useProjectSprintRealtime({
 
       console.log('Live project change received:', payload.action)
 
-      callbacksRef.current.onProjectsChanged()
+      if (payload.action === 'deleted') {
+        callbacksRef.current.onProjectDeleted(payload.projectId)
+      } else {
+        callbacksRef.current.onProjectsChanged()
+      }
     }
 
     const handleSprintChanged = (payload: SprintChangedPayload) => {

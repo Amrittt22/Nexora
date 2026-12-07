@@ -24,7 +24,7 @@ import { useLabelData } from '../hooks/useLabelData'
 import { useWorkspaceMembers } from '../hooks/useWorkspaceMembers'
 import { useWorkspaceInvites } from '../hooks/useWorkspaceInvites'
 import { useTaskEditorState } from '../hooks/useTaskEditorState'
-import type { TaskStatus, WorkspaceMember } from './types'
+import type { Project, TaskStatus, WorkspaceMember } from './types'
 import { useWorkspacePresence } from '../hooks/useWorkspacePresence'
 import {
   TaskBoard,
@@ -36,7 +36,11 @@ import {
 import { TaskPaginationBar } from '../components/tasks/TaskPaginationBar'
 import WorkspaceMembersPanel from '../components/workspaces/WorkspaceMembersPanel'
 import { CreateTaskModal, EditTaskModal } from '../components/modals/TaskModals'
-import { ProjectModal, WorkspaceModal } from '../components/workspaces/WorkspaceModals'
+import {
+  ProjectDeletionModal,
+  ProjectModal,
+  WorkspaceModal,
+} from '../components/workspaces/WorkspaceModals'
 import {
   InvitationLinkModal,
   InviteMemberModal,
@@ -53,6 +57,7 @@ import type { Notification } from '../services/notification.service'
 import LandingPage from '../features/landing/LandingPage'
 import { useTheme } from '../hooks/useTheme'
 import ProjectTimeline from '../features/timeline/ProjectTimeline'
+import { deleteProject } from '../services/project.service'
 
 const tabs = [
   { label: 'Overview', icon: LayoutGrid },
@@ -83,6 +88,9 @@ export default function App() {
   const [notice, setNotice] = useState('')
   const [workspaceModalOpen, setWorkspaceModalOpen] = useState(false)
   const [projectModalOpen, setProjectModalOpen] = useState(false)
+  const [projectToDelete, setProjectToDelete] = useState<Project | null>(null)
+  const [isDeletingProject, setIsDeletingProject] = useState(false)
+  const deletingProjectRef = useRef(false)
 
   const notify = useCallback((message: string) => setNotice(message), [])
   const workspace = useWorkspaceData(isLoadingAuth, user?.id, notify)
@@ -102,10 +110,25 @@ export default function App() {
     task.refreshPaginatedTasks()
   }, [task.refreshTasks, task.refreshPaginatedTasks])
   useTaskRealtime({ projectId, onTaskChanged: refreshTasks })
+
+  function handleProjectDeleted(deletedProjectId: string) {
+    const wasActiveProject = workspace.activeProjectId === deletedProjectId
+    workspace.removeProject(deletedProjectId)
+    if (wasActiveProject) {
+      setActiveTab('Overview')
+      taskEditor.setEditingTask(null)
+      taskEditor.closeCreateTaskModal()
+    }
+    if (projectToDelete?.id === deletedProjectId) {
+      setProjectToDelete(null)
+    }
+  }
+
   useProjectSprintRealtime({
     workspaceId: workspace.activeWorkspaceId,
     projectId,
     onProjectsChanged: workspace.refreshProjects,
+    onProjectDeleted: handleProjectDeleted,
     onSprintsChanged: sprint.refresh,
     onTasksChanged: refreshTasks,
   })
@@ -153,6 +176,23 @@ export default function App() {
           ? error.message
           : 'Could not mark notification as read',
       )
+    }
+  }
+
+  async function confirmProjectDeletion() {
+    const project = projectToDelete
+    if (!project || deletingProjectRef.current) return
+
+    deletingProjectRef.current = true
+    setIsDeletingProject(true)
+    try {
+      await deleteProject(project.id)
+      handleProjectDeleted(project.id)
+      setProjectToDelete(null)
+      notify(`Project "${project.name}" deleted`)
+    } finally {
+      deletingProjectRef.current = false
+      setIsDeletingProject(false)
     }
   }
 
@@ -348,6 +388,11 @@ export default function App() {
           isLoading={workspace.isLoadingWorkspaces}
           onWorkspace={workspace.setActiveWorkspaceId}
           onProject={workspace.setActiveProjectId}
+          canDeleteProjects={canInviteMembers}
+          onDeleteProject={(id) => {
+            const project = workspace.projects.find((item) => item.id === id)
+            if (project) setProjectToDelete(project)
+          }}
           onAddWorkspace={() => setWorkspaceModalOpen(true)}
           onAddProject={() =>
             workspace.activeWorkspaceId
@@ -641,6 +686,15 @@ export default function App() {
             throw error
           }
         }}
+      />
+
+      <ProjectDeletionModal
+        key={projectToDelete?.id ?? 'no-project'}
+        open={Boolean(projectToDelete)}
+        projectName={projectToDelete?.name}
+        loading={isDeletingProject}
+        onClose={() => setProjectToDelete(null)}
+        onSubmit={confirmProjectDeletion}
       />
 
       <CreateTaskModal
