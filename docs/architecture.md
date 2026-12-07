@@ -4,21 +4,21 @@ This document describes the implementation in the repository. Planned capabiliti
 
 ## 1. High-level architecture
 
-Nexora consists of a React and TypeScript frontend, an Express REST API, a Socket.IO real-time server, and PostgreSQL persistence accessed through Prisma 7. Supabase Auth provides user authentication. Supabase hosts the PostgreSQL database used by the configured deployment.
+Nexora consists of a React and TypeScript frontend, an Express REST API, a Socket.IO realtime server, and PostgreSQL persistence accessed through Prisma 7. Supabase Auth provides user authentication. The application is configured to connect to PostgreSQL; this document does not claim a production deployment status.
 
 ```mermaid
 flowchart LR
     USER[User] --> FE[React + TypeScript frontend]
     FE --> AUTH[Supabase Auth]
     FE -->|Bearer token, REST requests| API[Express REST API]
-    FE <-->|Authenticated task and comment events| SOCKET[Socket.IO]
+    FE <-->|Authenticated collaboration events| SOCKET[Socket.IO]
     API --> MW[Auth, validation, error middleware]
     MW --> ROUTES[Feature routes and services]
     ROUTES --> PRISMA[Prisma 7 + PostgreSQL adapter]
     PRISMA <--> DB[(PostgreSQL)]
     SOCKET -->|Verify Supabase access token| AUTH
     SOCKET -->|Check workspace membership| DB
-    ROUTES -->|Emit task/comment changes| SOCKET
+    ROUTES -->|Emit mutation events| SOCKET
     API -->|JSON response| FE
 ```
 
@@ -78,7 +78,7 @@ src/
   config/                 Prisma, Supabase, realtime and test DB configuration
   middleware/             Authentication, validation and error handling
   modules/                Feature schemas, services and task realtime helpers
-  routes/                 REST route handlers, including workspace invitations
+  routes/                 REST handlers, including project deletion and invitations
   utils/                  Shared API response helpers
   test/                   Integration setup and API integration tests
   generated/prisma/       Generated Prisma client
@@ -98,6 +98,45 @@ Client → Route → Middleware / validation → Feature service → Prisma → 
 
 `app.ts` mounts feature routers under `/api/v1`. Routes apply `requireAuth` to protected operations and use Zod validation middleware where a request body has a schema. Services enforce domain and workspace access rules, perform database reads/writes through Prisma, and return results to route handlers. Shared response helpers standardize success and error payloads; centralized not-found and error handlers are registered last.
 
+### Project deletion
+
+```text
+React Delete Project Action
+          |
+          v
+Confirmation Modal
+          |
+          v
+DELETE /api/v1/projects/:projectId
+          |
+          v
+Authentication + Workspace Role Check
+          |
+          v
+Project Deletion Service
+          |
+          v
+Prisma Transaction
+          |
+          v
+PostgreSQL Cascade Handling
+          |
+          v
+Commit Successful
+          |
+          v
+Socket.IO project:changed (deleted)
+          |
+          v
+Other Workspace Clients Synchronize
+```
+
+The route authenticates with `requireAuth`; the service loads the project and derives its workspace from the database. It checks the authenticated user's membership in that workspace and permits only OWNER or ADMIN. A MEMBER is rejected with 403. A missing project or a user outside its workspace receives 404, preventing cross-workspace project discovery. The client supplies no workspace ID for this operation.
+
+The service deletes inside a Prisma transaction. Existing PostgreSQL foreign-key actions remove the project's tasks, sprints, and task activity; task cascades remove comments, assignee rows, task-label links, and task-linked notifications. Workspace-owned labels and memberships and all unrelated projects/data are preserved. The transaction must complete before the route emits the existing `project:changed` event with the stored project and workspace IDs. Failed and unauthorized deletions emit no event.
+
+The OWNER/ADMIN-only sidebar action opens a confirmation modal showing the project name and associated records. On success, the deleting client removes the project from local state. Clients currently viewing the deleted project also clear its active selection, close task-editor overlays, and navigate to Overview; when another project remains, it becomes the selection fallback. An empty project list leaves the workspace Overview active.
+
 ## 4. Real-time architecture
 
 ### Server and authentication
@@ -106,9 +145,21 @@ Client → Route → Middleware / validation → Feature service → Prisma → 
 
 Every socket handshake must provide an access token in `handshake.auth.token`. The server verifies it using Supabase `auth.getUser(token)` and stores the authenticated user ID in `socket.data.userId`. Invalid, expired or absent tokens fail the connection.
 
-### Workspace rooms and event delivery
+### Rooms, events, and synchronization
 
-The client requests `workspace:join` with a workspace ID. The server does not trust the supplied ID: it queries `WorkspaceMember` for a row matching both that workspace and the authenticated socket user. Only a confirmed member joins `workspace:<workspaceId>`. `workspace:leave` removes the socket from that room. Task and comment events are broadcast to the workspace room, so connected room members receive them.
+After authenticating the socket, the server automatically joins the private `user:<userId>` room used for notification updates. The client requests `workspace:join` with a workspace ID. The server does not trust the supplied ID: it queries `WorkspaceMember` for a row matching both that workspace and the authenticated socket user. Only a confirmed member joins `workspace:<workspaceId>`. `workspace:leave` removes the socket from that room.
+
+| Event | Delivery scope | Purpose |
+|---|---|---|
+| `task:changed` | Workspace room | Task created, updated, or deleted |
+| `comment:changed` | Workspace room | Comment created, updated, or deleted |
+| `project:changed` | Workspace room | Project created, updated where supported, or deleted |
+| `sprint:changed` | Workspace room | Sprint lifecycle and task assignment changes |
+| `notification:changed` | Private user room | Notification created/read/read-all; refresh notifications and unread count |
+| `workspace:presence:snapshot` | Requesting authorized socket | Current online members after synchronization |
+| `workspace:presence:changed` | Workspace room | Online member connections changed |
+
+Task and comment service handlers emit workspace events with relevant IDs, action, and timestamp. The notification service emits to the recipient's private room when notifications are created or their read state changes. Project routes emit through `emitProjectChanged`; sprint mutation routes emit through `emitSprintChanged`, which derives the workspace from the project record. Presence tracks active socket connections per user and workspace, so multiple tabs for one user do not incorrectly count as multiple online members. A workspace member may only request a presence snapshot after a fresh membership check.
 
 ```mermaid
 sequenceDiagram
@@ -128,22 +179,22 @@ sequenceDiagram
     IO->>DB: Find membership for user and workspace
     DB-->>IO: Membership result
     IO-->>SVC: Join acknowledged or rejected
-    REST->>DB: Persist task or comment change
-    REST->>IO: Emit task:changed or comment:changed
-    IO-->>UI: Broadcast within workspace room
-    UI->>REST: Refetch relevant task/comment data
+    REST->>DB: Persist a mutation
+    REST->>IO: Emit event to authorized user/workspace room
+    IO-->>UI: Broadcast change notice
+    UI->>REST: Refetch authoritative data when needed
     REST->>DB: Read current persisted state
     DB-->>REST: Current data
     REST-->>UI: JSON response
 ```
 
-Task service change handlers emit `task:changed` with project ID, task ID, action and timestamp. Comment service handlers emit `comment:changed` with project ID, task ID, comment ID, action and timestamp. Realtime helper modules look up the project's workspace before broadcasting. The frontend `services/realtime.service.ts` maintains a socket, fetches a fresh Supabase session token on connect/reconnect, remembers joined workspace IDs and rejoins after reconnection. `hooks/useRealtime.ts` connects and joins/leaves the active workspace. `useTaskRealtime.ts` filters task events by project and asks task data to refresh; `useCommentRealtime.ts` filters by project/task and invokes the comments reload callback.
+Task and comment payloads contain change notices, not authoritative record data. Notification records persist in PostgreSQL and clients reload them and their unread count over REST. The frontend `services/realtime.service.ts` maintains one Socket.IO client, refreshes its Supabase session token during connection, enables automatic reconnection, remembers joined workspace IDs, and rejoins those rooms after reconnecting. `useRealtime.ts` joins and leaves the selected workspace. Task, comment, notification, and project/sprint hooks attach event handlers and refresh or reconcile relevant local state. Presence clients request a new snapshot after connect or reconnect.
 
-Socket messages carry change notices, not authoritative record data. Task and comment persistence happens through REST routes and Prisma first. After an event, the frontend reloads the relevant data over REST, so PostgreSQL remains the source of truth. Reconnection retries and rejoins rooms, but there is no history cursor or missed-event replay/snapshot protocol; a disconnect can leave stale view data until another refresh. Comment realtime hook is present for the task-comment view.
+**Source of truth:** REST APIs and PostgreSQL. Realtime events synchronize clients but do not replace persisted API reads.
 
-**Implemented:** live task and comment change events.
+**Event invariant:** GET requests must not emit lifecycle events. Sprint detail GET is read-only; sprint lifecycle and task-assignment events are emitted only by their corresponding mutation routes. Starting a sprint emits one `started` event from the start mutation.
 
-**Pending:** live notification and unread-count synchronization, online presence, live project and sprint changes, robust reconnection/resynchronization, and simultaneous-edit conflict handling. Notifications currently persist in PostgreSQL and are fetched through REST.
+Reconnect handlers rejoin rooms and refresh relevant task, project, sprint, notification, and presence data. There is no event history cursor or missed-event replay protocol; synchronization uses fresh API reads/snapshots after reconnection. Simultaneous-edit conflict handling is not implemented and remains a reliability/testing item.
 
 ## 5. Database architecture
 
@@ -190,7 +241,7 @@ No secret values belong in documentation. Local variable names and setup guidanc
 
 ## 7. Testing architecture
 
-The backend uses Vitest. `backend/vitest.config.ts` includes `src/**/*.test.ts` and runs the shared test setup. Unit tests currently cover authentication token parsing, task and sprint schemas, task sorting, and workspace invitation authorization. Supertest integration tests under `backend/src/test/integration/` cover comments, notifications and role-based access. Backend commands are:
+The backend uses Vitest. `backend/vitest.config.ts` includes `src/**/*.test.ts` and runs the shared test setup. Unit tests cover authentication token parsing, task and sprint schemas, task sorting, task-assignment notifications, and workspace invitation authorization. Supertest integration tests cover comments, notifications, role-based access, and project deletion/database integrity. Project deletion tests verify OWNER/ADMIN access, MEMBER rejection, unauthenticated and cross-workspace denial, cascaded records, preserved workspace data, and event emission only after success. Backend commands are:
 
 ```bash
 cd backend
@@ -200,9 +251,11 @@ npm run test:integration
 npm run build
 ```
 
-Integration setup requires `backend/.env.test` with `TEST_DATABASE_URL`. The guard in `config/test-database.ts` only accepts PostgreSQL on `localhost` or `127.0.0.1` with database name `devflow_test`. The integration environment has known configuration and migration/schema alignment issues, so full integration success is not established. Do not point tests or migration commands at production.
+Integration setup requires `backend/.env.test` with `TEST_DATABASE_URL`. The guard in `config/test-database.ts` only accepts PostgreSQL on `localhost` or `127.0.0.1` with database name `devflow_test`. Destructive tests and test migrations must use that guarded local database; never use Supabase production.
 
-The frontend has `frontend/vitest.config.ts` and `features/timeline/taskGrouping.test.ts`, but its package manifest declares neither a test script nor Vitest dependency. `npm run build` is the available frontend build command. No automated browser end-to-end suite is configured. Manual responsive, theme, accessibility and regression checks are listed in [`phase-3-manual-regression.md`](phase-3-manual-regression.md).
+**Project deletion verification recorded December 8, 2026:** backend full suite, 98 tests across 12 files, passed; focused project deletion and realtime checks, 18 tests, passed; backend and frontend production builds passed; local database integrity checks passed. Manual project deletion was performed successfully. This verification is feature-specific, not a claim that every feature has full end-to-end coverage.
+
+The frontend has `frontend/vitest.config.ts` and `features/timeline/taskGrouping.test.ts`, but its package manifest declares neither a test script nor a Vitest dependency. `npm run build` is the available frontend build command. No Playwright or Cypress browser end-to-end suite is configured, so authenticated multi-user deletion and live cross-client browser scenarios remain unverified. Manual responsive, theme, accessibility and regression checks are listed in [`phase-3-manual-regression.md`](phase-3-manual-regression.md).
 
 ## 8. Environment and startup
 

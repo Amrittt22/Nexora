@@ -2,112 +2,141 @@
 
 ## Product scope
 
-Nexora is a full-stack project management and team collaboration platform for teams that need to organize work across workspaces and projects, coordinate tasks, and track delivery progress. The non-AI product scope has a target deadline of **December 31, 2026**. AI features are outside this roadmap.
+Nexora is a full-stack collaboration and project management platform for software teams. The non-AI product scope has a target deadline of **December 31, 2026**. AI functionality remains deferred to the separate AI learning and project roadmap.
 
-## Current status
+## Implemented product functionality
 
-### Phase 1 — Core Project Management — Completed
+### Authentication
 
-- Workspace and project management.
-- Task management and organization, including status, priority, due dates, Board, List, Calendar and Overview views.
-- Task search, filtering, sorting, pagination, labels and assignees.
+- Supabase email authentication and session management.
+- Protected backend APIs using verified Supabase access tokens.
+- Password recovery.
 
-### Phase 2 — Team Collaboration — Completed
+### Workspaces and collaboration
 
-- Workspace roles and membership (OWNER, ADMIN, MEMBER).
-- Invitation lifecycle: create, accept, list, resend and revoke.
-- Task assignment, labels, comments and task activity history.
-- Database-backed notifications, including unread count and read management.
+- Workspace creation and management.
+- Workspace roles: OWNER, ADMIN, and MEMBER, enforced by backend authorization.
+- Workspace invitations, acceptance, listing, resend, and revocation. Workspace invitations are emailed through the existing Supabase integration.
 
-### Phase 3 — Reliability and Product Quality — Completed
+### Projects
 
-- Centralized API error handling and standardized API responses.
-- Reusable Zod request validation on applicable routes.
-- Server-side task filtering, sorting and pagination.
-- Supabase authentication and protected API improvements.
-- Frontend error feedback, retry states, keyboard-operable modal behavior and accessibility improvements.
+- Project creation, listing, selection, and navigation within workspaces.
+- Permanent project deletion, available to OWNER and ADMIN only, with a confirmation dialog.
+- Project deletion cascades to project-owned tasks, sprints, and activity and removes task-owned comments, assignments, label links, and task notifications through the existing database relations.
+- Workspace-owned labels and memberships, other projects, and unrelated workspace data are preserved.
+- Project deletion publishes the existing `project:changed` event so workspace clients remove the project and navigate away from it when selected.
 
-### Phase 4 — Timeline and Sprint Planning — Completed
+### Task management
 
-- Project-level sprint management and sprint lifecycle.
-- Task-to-sprint assignment and sprint progress tracking.
-- Gantt-style project timeline with sprint date ranges, task due dates, navigation and filters.
+- Task creation, editing, and deletion.
+- Task assignment to workspace members, labels, and assignees.
+- Board, List, Calendar, and Overview views.
+- Search, filtering, sorting, and server-side pagination.
+- Task activity history and task comments CRUD.
 
-### Architecture Refactoring — Completed
+### Notifications
 
-- Feature-based frontend organization.
-- Reusable UI components extracted for layout, dialogs, workspace and task flows.
-- Frontend hooks and services separated from view components.
-- Backend task relation handling and shared task utilities extracted.
-- Workspace invitation routes separated.
-- Oversized files reduced while preserving the existing behavior.
+- Database-backed notifications for task assignments, comments, and task updates.
+- Read/unread management, unread count, and realtime notification events.
 
-### Real-time Collaboration — In Progress
+### Sprint and planning
 
-Completed:
+- Sprint creation, editing, starting, completion, and deletion.
+- Task assignment to and removal from sprints, with sprint progress tracking.
+- Project timeline/Gantt view.
+- Realtime sprint lifecycle and task-visibility synchronization.
+- Sprint detail GET requests do not emit lifecycle events; lifecycle events are emitted by mutation routes.
 
-- Live task change events.
-- Live comment change events.
+### Realtime collaboration
 
-Pending:
+- Live task, comment, notification, project, and sprint changes.
+- Online workspace member presence and presence snapshots.
+- Socket reconnection, workspace rejoining, and relevant data resynchronization.
+- REST APIs and PostgreSQL remain the source of truth; realtime events prompt clients to refresh or reconcile local state.
 
-- Live notification synchronization.
-- Live unread notification count synchronization.
-- Online member presence.
-- Live project and sprint changes.
-- Reconnection and resynchronization for missed changes.
-- Simultaneous-edit conflict handling.
+### Reliability and architecture
 
-Socket.IO currently signals task and comment changes to authorized workspace rooms. The frontend responds by reloading the relevant data through REST APIs. PostgreSQL and the REST API remain the source of truth.
+- Centralized error handling, standardized API responses, and reusable Zod validation.
+- Server-side task filtering, sorting, and pagination.
+- Accessibility improvements, including keyboard-operable dialogs and focus management.
+- Frontend/backend architecture refactoring into feature modules, hooks, services, and reusable UI components.
+- Backend Vitest unit and Supertest integration-test infrastructure.
 
-## Upcoming product features
+## Project deletion verification status
 
-Work in this order:
+These checks refer to the project deletion implementation and its current verification state. They do not imply that every product feature has full end-to-end coverage.
 
-1. **Complete real-time collaboration:** notifications and unread counts, presence, project and sprint changes, reconnection resynchronization, and simultaneous-edit handling.
-2. **GitHub repository integration:** connect repositories to Nexora projects; display commits and pull requests; link them to tasks; show project repository activity.
-3. **Email integration:** workspace invitation emails, notification emails, due-date reminders, and transactional emails.
-4. **Google OAuth login.**
-5. **GitHub OAuth login.**
-6. **Issue tracking:** issue CRUD and lifecycle; status, priority and assignment; comments and activity; search and filtering; project/task linking; role-based authorization.
+- **Automated backend:** full suite passed with 98 tests across 12 files; focused deletion and realtime checks passed with 18 tests.
+- **Builds:** backend and frontend production builds passed.
+- **Database integrity:** local test-database checks passed for project-owned task, sprint, comment, assignment, label-link, activity, and notification cleanup, while preserving workspace-owned and unrelated data.
+- **Manual:** project deletion was manually exercised successfully.
+- **Multi-user browser E2E:** not run. No Playwright or Cypress setup was available in the repository; cross-client browser scenarios remain unverified.
 
-## Backend infrastructure — Planned
+Destructive integration tests must use the guarded local PostgreSQL database `devflow_test` only. The test configuration rejects non-local hosts and other database names. Never use Supabase production for destructive tests.
 
-- Redis integration and useful application caching.
+## Remaining roadmap
+
+### Stage 1 — Remaining product features
+
+1. **GitHub repository integration — immediate next milestone**
+   - Connect GitHub accounts and repositories to Nexora projects.
+   - Display repository commits.
+   - Display pull requests and their status.
+   - Link commits and pull requests to Nexora tasks.
+   - Show repository activity inside projects.
+   - Handle GitHub webhooks securely.
+2. **Email integration**
+   - Expand the existing workspace invitation email support with robust transactional delivery.
+   - Add notification emails and due-date reminders.
+3. **Google OAuth login through Supabase Auth.**
+4. **GitHub OAuth login through Supabase Auth.**
+5. **Issue tracking**
+   - Issue CRUD and lifecycle; status, priority, reporter, and assignee.
+   - Issue comments and activity, search and filtering.
+   - Link issues to projects and tasks with role-based authorization.
+
+### Stage 2 — Backend infrastructure
+
+- Redis integration and appropriate caching.
 - API rate limiting.
-- Background job processing, retry with exponential backoff, failed-job handling and dead-letter queues.
+- Background job processing, retry and exponential backoff, failed-job handling, and a dead-letter queue.
 - Job priorities and concurrency controls.
-- Idempotency and worker recovery.
-- Scheduled jobs, including due-date reminders.
+- Idempotency and recovery.
+- Scheduled jobs for due-date reminders.
 
-## Testing and reliability — Planned
+### Stage 3 — Testing and reliability
 
-- Complete backend integration-test environment and database migration alignment.
-- Frontend automated testing and end-to-end testing.
-- Real-time and OAuth testing.
-- Background worker testing.
+- Complete backend integration coverage.
+- Frontend automated tests.
+- Playwright E2E infrastructure and multi-user realtime testing.
+- OAuth and GitHub integration tests.
+- Background worker tests.
 - Security and authorization audit.
 - Performance testing.
-- Accessibility and responsive regression testing.
+- Responsive and accessibility regression testing.
+- Define and verify behavior for simultaneous edits.
 
-Current automated coverage is limited. The backend has Vitest unit tests and Supertest integration tests covering authentication middleware, task/sprint schemas and sorting, invitation authorization, and comment, notification and RBAC flows. The integration tests have known test-environment configuration and database-migration alignment issues; do not treat the full integration suite as passing. The frontend has a Vitest config and a timeline grouping test file, but no frontend test script or installed Vitest dependency is declared in its package manifest. Neither complete frontend test coverage nor end-to-end coverage is present.
-
-## UI polish and deployment — Planned
+### Stage 4 — UI polish
 
 - Landing page redesign and a consistent design system.
-- Dashboard, workspace, project, task, sprint and issue UI polish.
-- Authentication and settings polish.
-- Complete loading, empty and error states.
-- Light and dark themes.
-- Responsive mobile, tablet and desktop layouts.
-- Docker and Docker Compose.
-- GitHub Actions CI/CD.
-- Production environment configuration and frontend/backend deployment.
-- Production logging and error monitoring.
-- Documentation and production verification.
+- Dashboard, workspace, and project screens.
+- Task, sprint, and issue screens.
+- Authentication, profile, and settings.
+- Complete loading, empty, and error states.
+- Light/dark theme refinement.
+- Mobile, tablet, and desktop refinement.
+
+### Stage 5 — Docker, CI/CD, and deployment
+
+- Frontend and backend Dockerfiles and Docker Compose.
+- GitHub Actions.
+- Production environment configuration and database migration process.
+- Deployment.
+- Logging and monitoring.
+- Final documentation and production verification.
 
 ## Related documentation
 
-- [README](README.md) — product overview, implemented features, setup and available commands.
-- [Architecture](docs/architecture.md) — system, frontend, backend, real-time, database, auth and testing details.
+- [README](README.md) — product overview, implemented features, setup, and available commands.
+- [Architecture](docs/architecture.md) — system, frontend, backend, realtime, database, authentication, and testing details.
 - [Phase 3 manual regression checklist](docs/phase-3-manual-regression.md) — manual quality checks.

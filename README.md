@@ -2,7 +2,7 @@
 
 **A Full-Stack Project Management and Team Collaboration Platform**
 
-Nexora is a full-stack project management and team collaboration platform that helps software teams organize projects, coordinate work in shared workspaces, and track delivery progress. It brings tasks, team collaboration, sprint planning, and project timelines together so teams can see ownership and progress in one place.
+Nexora is a full-stack collaboration and project management platform for software teams. Teams can manage workspaces, projects, tasks, and sprints, collaborate through comments and notifications, and follow development progress through shared timelines and realtime updates.
 
 It provides workspace-based collaboration with role-based access control, task management, comments, activity history, database-backed notifications, sprint planning, and a project timeline.
 
@@ -19,7 +19,8 @@ It provides workspace-based collaboration with role-based access control, task m
 
 ### Project and Task Management
 
-- Create and manage projects inside workspaces.
+- Create, list, select, and permanently delete projects inside workspaces.
+- Project deletion is restricted to workspace OWNER and ADMIN roles and requires confirmation. Related project-owned data is removed safely; workspace labels, memberships, and other projects are preserved.
 - Create, edit, and delete tasks.
 - Task statuses: TODO, IN_PROGRESS, and DONE.
 - Task priorities: LOW, MEDIUM, and HIGH.
@@ -35,7 +36,7 @@ It provides workspace-based collaboration with role-based access control, task m
 - **Board View:** Organize tasks by status.
 - **List View:** View and manage tasks in a structured list.
 - **Calendar View:** Visualize tasks by due date.
-- **Sprints View:** Create and manage project sprints, assign tasks, and track sprint progress.
+- **Sprints View:** Create and manage project sprints, assign tasks, synchronize task visibility, and track sprint progress.
 - **Timeline View:** Gantt-style project timeline showing sprint date ranges and task deadlines, with week/month navigation and filters.
 
 ### Sprint Planning
@@ -51,7 +52,7 @@ It provides workspace-based collaboration with role-based access control, task m
 
 ### Collaboration
 
-- Task comments with author-based editing and deletion permissions.
+- Task comment creation with author-based editing and deletion permissions (comment CRUD).
 - Task activity history.
 - In-app notifications for:
   - New task assignments.
@@ -60,7 +61,9 @@ It provides workspace-based collaboration with role-based access control, task m
 - Notification unread count.
 - Individual and bulk notification read management.
 - Task navigation from notification items when the task is available in the selected project.
-- Real-time task and comment change events for workspace members. The client reloads current data through the REST API after receiving an event.
+- Realtime task, comment, notification, project, and sprint updates for authorized workspace members.
+- Online workspace member presence and presence synchronization.
+- Reconnection handling that rejoins authorized workspace rooms and refreshes relevant data. REST APIs remain authoritative.
 
 ### Engineering
 
@@ -79,30 +82,29 @@ It provides workspace-based collaboration with role-based access control, task m
 
 | Layer | Technologies |
 |---|---|
-| Frontend | React 18, TypeScript, Vite 6 |
-| Styling | Tailwind CSS |
-| Real-time | Socket.IO (server and client) |
-| Backend | Node.js, Express.js 4, TypeScript |
-| Database | PostgreSQL, Supabase |
+| Frontend | React 18, TypeScript, Vite 6, Tailwind CSS |
 | Authentication | Supabase Auth |
-| ORM | Prisma 7 |
-| Database Adapter | Prisma PostgreSQL adapter (`@prisma/adapter-pg`) |
+| Backend | Node.js, Express.js 4, TypeScript, REST APIs, Socket.IO |
 | Validation | Zod |
-| Testing | Vitest, Supertest |
-| Version Control | Git, GitHub |
+| Database | PostgreSQL through Supabase |
+| ORM and adapter | Prisma 7, PostgreSQL driver adapter (`@prisma/adapter-pg`) |
+| Backend testing | Vitest, Supertest |
+| Version control | Git, GitHub |
 
 Redis is a planned infrastructure addition and is not currently integrated.
 
 ## Architecture
 
-The React frontend uses Supabase Auth, calls the Express REST API, and connects to the Socket.IO server for task and comment change notifications. The API persists application data in PostgreSQL through Prisma. Socket events prompt clients to fetch current records from the API; the database and REST API remain authoritative.
+The React frontend uses Supabase Auth for sessions, calls the Express REST API, and connects to the Socket.IO server for collaboration events. The backend verifies identity and workspace authorization before protected operations. Prisma persists application data in PostgreSQL. Notifications are database-backed; Socket.IO events notify user or workspace rooms and prompt clients to refresh authoritative REST data.
+
+Project deletion uses `DELETE /api/v1/projects/:projectId`. The backend checks the authenticated user's workspace membership and OWNER/ADMIN role, deletes the project in a Prisma transaction, and relies on the existing database relations to remove dependent project data. It emits `project:changed` with action `deleted` only after deletion succeeds. Workspace-owned labels and memberships are retained.
 
 ```mermaid
 flowchart TD
     U[User] --> FE[React Frontend]
     FE --> AUTH[Supabase Auth]
     FE --> API[Express REST API]
-    FE <-->|Task and comment change events| RT[Socket.IO]
+    FE <-->|Collaboration events| RT[Socket.IO]
     RT --> DB[(PostgreSQL membership check)]
     API --> MW[Authentication Middleware]
     MW --> MOD[Feature Modules]
@@ -139,6 +141,16 @@ PostgreSQL
 
 For more details, see [`docs/architecture.md`](docs/architecture.md).
 
+### Current User Flow
+
+1. Sign in with Supabase email authentication or recover an account.
+2. Create or select a workspace, then invite teammates and manage membership.
+3. Create or select a project. Workspace owners and administrators can permanently delete a project after reviewing its confirmation dialog.
+4. Create, assign, label, search, filter, sort, and manage tasks in Overview, Board, List, and Calendar views.
+5. Plan work in sprints, assign tasks, track progress, and use the project timeline.
+6. Discuss work through task comments and activity history, and follow database-backed notifications.
+7. Collaborate through realtime task, comment, notification, project, sprint, and presence updates.
+
 ## Project Structure
 
 ```text
@@ -158,12 +170,12 @@ Nexora/
 │       │   ├── auth/
 │       │   ├── dashboard/
 │       │   ├── invites/
-│       │   ├── issues/
+│       │   ├── issues/          # placeholder
 │       │   ├── landing/
-│       │   ├── projects/
+│       │   ├── projects/        # placeholder
 │       │   ├── settings/
 │       │   ├── sprints/
-│       │   ├── tasks/
+│       │   ├── tasks/           # placeholder
 │       │   └── timeline/
 │       ├── hooks/
 │       ├── lib/
@@ -179,8 +191,8 @@ Nexora/
 │       ├── config/
 │       ├── middleware/
 │       ├── modules/
-│       │   ├── auth/
-│       │   ├── issues/
+│       │   ├── auth/            # placeholder
+│       │   ├── issues/          # placeholder
 │       │   ├── labels/
 │       │   ├── projects/
 │       │   ├── sprints/
@@ -367,6 +379,7 @@ The paginated task endpoint accepts `page`, `limit` (1–100), `sortBy` (`create
 | POST | `/api/v1/workspaces` | Create workspace |
 | GET | `/api/v1/workspaces/:workspaceId/projects` | List workspace projects |
 | POST | `/api/v1/workspaces/:workspaceId/projects` | Create project |
+| DELETE | `/api/v1/projects/:projectId` | Permanently delete a project (OWNER/ADMIN only) |
 | GET | `/api/v1/workspaces/:workspaceId/members` | List workspace members |
 
 ### Invitations
@@ -425,63 +438,44 @@ The paginated task endpoint accepts `page`, `limit` (1–100), `sortBy` (`create
 | PATCH | `/api/v1/notifications/read-all` | Mark all as read |
 | PATCH | `/api/v1/notifications/:id/read` | Mark one as read |
 
-## Testing
+## Testing and verification
 
-The backend uses Vitest and Supertest for automated tests.
-
-Run backend tests:
+The backend uses Vitest and Supertest. Run the available backend tests and builds with:
 
 ```bash
 cd backend
 npm test
-```
-
-Run the backend production build:
-
-```bash
+npm run test:unit
+npm run test:integration
 npm run build
 ```
 
-Run the frontend production build:
+Build the frontend with:
 
 ```bash
 cd frontend
 npm run build
 ```
 
-Available commands are `npm test`, `npm run test:unit`, and
-`npm run test:integration` in `backend`, plus `npm run build` in both
-`backend` and `frontend`. Backend Vitest tests include auth middleware, task
-schemas and sorting, sprint schemas, invitation authorization, and Supertest
-integration coverage for comments, notifications, and role-based access.
+Backend automated coverage includes authentication middleware, task and sprint schemas and sorting, invitation authorization, and integration flows for comments, notifications, RBAC, project deletion, and database integrity. The project deletion integration suite checks dependent-record removal, role authorization, isolation, and preservation of workspace-owned data.
 
-The backend test setup requires `backend/.env.test` to define
-`TEST_DATABASE_URL` for a local PostgreSQL database named `devflow_test`; a
-guard rejects other hosts or database names. The integration suite also has
-known test-environment configuration and schema/migration alignment issues, so
-the full suite should not be assumed to pass. The frontend has a Vitest
-configuration and a timeline grouping test file, but no frontend test command
-or Vitest dependency is declared in `frontend/package.json`. No automated
-browser end-to-end suite is configured. These are available commands and
-coverage notes, not claims that checks have been run or passed.
+The backend test setup requires `backend/.env.test` to define `TEST_DATABASE_URL` for a local PostgreSQL database named `devflow_test`. Its guard rejects non-local hosts and other database names. Never use the production Supabase database for destructive tests. Do not run destructive reset commands against production.
+
+**Project deletion verification:** the backend full suite passed with 98 tests across 12 files; focused project deletion and realtime checks passed with 18 tests; backend and frontend production builds passed; local database integrity checks passed. Manual project deletion was also exercised successfully. These results do not establish full product E2E coverage.
+
+No Playwright or Cypress browser E2E setup is currently configured, so authenticated multi-user deletion scenarios and live cross-client browser behavior have not been verified automatically. The frontend has a Vitest config and a timeline grouping test file, but no frontend test script or Vitest dependency is declared in `frontend/package.json`.
 
 See [`docs/phase-3-manual-regression.md`](docs/phase-3-manual-regression.md) for responsive, theme, accessibility, collaboration, and failure-state checks.
 
-### Test Database Safety
-
-Integration tests use a dedicated local PostgreSQL test database configured through the backend test environment.
-
-Never use the production Supabase database for destructive integration test operations. Do not run destructive migration or reset commands against production.
-
 ## Roadmap
 
-**Completed:** Core project management, team collaboration, reliability foundations, architecture refactoring, sprint planning, and the project timeline. Task and comment change events are implemented as part of real-time collaboration.
+**Immediate next milestone:** GitHub repository integration.
 
-**In progress:** Remaining real-time work includes live notifications and unread counts, online presence, live project and sprint changes, reconnection resynchronization, and simultaneous-edit conflict handling.
+**Implemented:** Authentication, workspaces, projects and permanent project deletion, task management, collaboration, notifications, sprint planning, project timeline, and realtime task/comment/notification/project/sprint/presence synchronization.
 
-**Planned:** GitHub repository integration, email integration, Google and GitHub OAuth, issue tracking, backend infrastructure, testing, UI polish, and deployment. The non-AI scope targets December 31, 2026; AI is outside that scope.
+**Planned:** Email integration beyond existing workspace invitations, Google and GitHub OAuth, issue tracking, backend infrastructure, testing and reliability work, UI polish, Docker/CI/CD, and deployment. The non-AI scope targets December 31, 2026; AI remains in a separate roadmap.
 
-See [`NEXORA_PLAN.md`](NEXORA_PLAN.md) for the detailed development roadmap.
+See [`NEXORA_PLAN.md`](NEXORA_PLAN.md) for the detailed staged roadmap.
 
 ## Engineering Principles
 
