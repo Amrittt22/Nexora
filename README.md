@@ -151,6 +151,92 @@ For more details, see [`docs/architecture.md`](docs/architecture.md).
 6. Discuss work through task comments and activity history, and follow database-backed notifications.
 7. Collaborate through realtime task, comment, notification, project, sprint, and presence updates.
 
+## Key Engineering Decisions
+
+### PostgreSQL and Prisma as the persistence layer
+
+PostgreSQL stores Nexora's workspaces, memberships, projects, tasks, sprints, comments, activity, labels, and notifications. Backend services access it through Prisma 7 and the PostgreSQL driver adapter. The database relations also enforce ownership and dependent-record behavior, including project deletion cascades.
+
+### REST APIs as the authoritative data layer
+
+The frontend sends application reads and mutations to the Express API with its Supabase access token. Backend routes authenticate and authorize requests, validate applicable inputs, and call feature services that use Prisma. After realtime notices, clients reload current records through REST instead of treating event payloads as complete or authoritative state.
+
+### Socket.IO for collaboration notices
+
+Socket.IO complements REST by delivering change events to connected, authorized users. Events identify the affected task, comment, project, sprint, or notification and describe the action. Frontend hooks use those notices to refresh or reconcile the relevant view; persistence and mutation results remain in PostgreSQL and the REST API.
+
+### Workspace-scoped authorization
+
+Protected API requests use the verified Supabase user ID. Services check that user’s membership in the workspace owning the requested project or resource, then apply operation-specific role rules. Socket connections join a workspace room only after the backend confirms a matching workspace membership; a client-supplied workspace ID alone grants no access.
+
+### Database-backed notifications
+
+Notification records and read state are stored in PostgreSQL. Task assignments, task updates, and comments create notifications for relevant users as part of the corresponding database work. The backend then emits `notification:changed` to each recipient’s private room; clients reload notification data and the unread count through REST.
+
+### Transactions for related writes
+
+Prisma transactions keep related Nexora changes consistent. For example, task creation can persist the task, activity entry, assignments, and assignment notifications together; task updates group the task change, activity, and notifications; workspace creation groups the user upsert with workspace and owner membership creation. Project deletion checks membership and removes the project within a transaction, then emits its change event after the transaction succeeds.
+
+### Supabase Auth for identity
+
+Supabase Auth manages email authentication and frontend sessions. The frontend sends the session access token as a Bearer token. Express `requireAuth` verifies it with Supabase `auth.getUser()` before setting the authenticated user context. Socket.IO handshakes independently verify the current access token before accepting a connection.
+
+## Realtime Architecture
+
+Realtime updates follow a mutation-first flow:
+
+1. A user performs an action in Nexora.
+2. The frontend sends the mutation through the REST API.
+3. The backend authenticates the request and checks resource and workspace permissions.
+4. A feature service persists the change in PostgreSQL through Prisma.
+5. After successful persistence, the backend emits the corresponding Socket.IO event.
+6. Authorized connected clients receive the event in a private user room or verified workspace room.
+7. Clients refresh authoritative records through the REST API, or reconcile local project-list state for a project deletion.
+
+| Event | Delivery | Client response |
+|---|---|---|
+| `task:changed` | Workspace room | Refresh affected project task data |
+| `comment:changed` | Workspace room | Refresh comments for the affected task |
+| `notification:changed` | Recipient's private user room | Refresh notifications and unread count |
+| `project:changed` | Workspace room | Refresh project data or remove a deleted project |
+| `sprint:changed` | Workspace room | Refresh sprint and task visibility data |
+| `workspace:presence:changed` | Workspace room | Update online member state |
+| `workspace:presence:snapshot` | Requesting socket after an authorized sync | Replace local online member state |
+
+Each socket is authenticated before connection and automatically joins `user:<userId>` for private notification delivery. A client requests `workspace:join`; the server checks `WorkspaceMember` for that authenticated user and workspace before joining `workspace:<workspaceId>`. Presence tracks socket IDs per user and workspace, so a user remains online while any of their connections (including another tab) is active. The server sends current presence through a snapshot and broadcasts changes as connections join or leave.
+
+The shared frontend Socket.IO service enables reconnection, obtains the current Supabase session token for connection authentication, remembers joined workspace IDs, and requests those joins again after reconnecting. Realtime hooks refresh relevant data or request a new presence snapshot. Socket payloads are change notices; they do not replace REST reads or PostgreSQL as the source of truth. Nexora does not currently implement simultaneous-edit conflict resolution.
+
+### Task update event sequence
+
+```mermaid
+sequenceDiagram
+    actor A as User A
+    participant UIA as Nexora frontend A
+    participant API as Express REST API
+    participant Auth as Supabase Auth
+    participant DB as PostgreSQL via Prisma
+    participant IO as Socket.IO server
+    participant Room as Authorized workspace room
+    participant Hook as Frontend B realtime hook
+    participant UIB as Nexora frontend B
+
+    A->>UIA: Update a task
+    UIA->>API: PATCH /api/v1/tasks/:taskId with Bearer token
+    API->>Auth: Verify Supabase access token
+    Auth-->>API: Verified user identity
+    API->>DB: Check workspace membership and persist task/activity/notifications
+    DB-->>API: Transaction committed
+    API->>IO: Emit task:changed(projectId, taskId, updated)
+    IO->>Room: Broadcast to authorized workspace members
+    Room-->>Hook: task:changed notice
+    Hook->>UIB: Request refresh for affected project
+    UIB->>API: GET /api/v1/projects/:projectId/tasks
+    API->>DB: Read current task state
+    DB-->>API: Persisted task data
+    API-->>UIB: Authoritative REST response
+```
+
 ## Project Structure
 
 ```text
