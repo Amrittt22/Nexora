@@ -96,7 +96,14 @@ export async function createTaskForProject(
   userId: string,
   input: CreateTaskInput,
 ) {
-  const task = await prisma.$transaction(async (transaction) => {
+  const requestedAssigneeIds = Array.from(
+    new Set([
+      ...(input.assigneeIds ?? []),
+      ...(input.assigneeId ? [input.assigneeId] : []),
+    ]),
+  )
+
+  const result = await prisma.$transaction(async (transaction) => {
     const project = await transaction.project.findFirst({
       where: {
         id: projectId,
@@ -106,12 +113,25 @@ export async function createTaskForProject(
           },
         },
       },
-      select: { id: true },
+      select: { id: true, workspaceId: true },
     })
 
     if (!project) {
       return null
     }
+
+    const validAssignees =
+      requestedAssigneeIds.length > 0
+        ? await transaction.workspaceMember.findMany({
+            where: {
+              workspaceId: project.workspaceId,
+              userId: { in: requestedAssigneeIds },
+            },
+            select: { userId: true },
+          })
+        : []
+
+    const validAssigneeIds = validAssignees.map((member) => member.userId)
 
     const task = await transaction.task.create({
       data: {
@@ -122,6 +142,17 @@ export async function createTaskForProject(
         priority: input.priority,
         dueDate: input.dueDate,
         creatorId: userId,
+        ...(validAssigneeIds.length > 0
+          ? {
+              assignees: {
+                createMany: {
+                  data: validAssigneeIds.map((assigneeId) => ({
+                    userId: assigneeId,
+                  })),
+                },
+              },
+            }
+          : {}),
       },
       select: taskFields,
     })
@@ -140,14 +171,37 @@ export async function createTaskForProject(
       },
     })
 
-    return formatTask(task)
+    const notificationRecipients = validAssigneeIds.filter(
+      (assigneeId) => assigneeId !== userId,
+    )
+
+    if (notificationRecipients.length > 0) {
+      await transaction.notification.createMany({
+        data: notificationRecipients.map((recipientId) => ({
+          type: 'TASK_ASSIGNED',
+          message: `You were assigned to "${task.title}"`,
+          recipientId,
+          actorId: userId,
+          taskId: task.id,
+        })),
+      })
+    }
+
+    return {
+      task: formatTask(task),
+      notificationRecipients,
+    }
   })
 
-  if (task) {
-    await emitTaskChanged(projectId, task.id, 'created')
+  if (result) {
+    await emitTaskChanged(projectId, result.task.id, 'created')
+
+    for (const recipientId of result.notificationRecipients) {
+      emitNotificationChanged(recipientId, 'created')
+    }
   }
 
-  return task
+  return result?.task ?? null
 }
 
 

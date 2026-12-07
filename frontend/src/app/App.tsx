@@ -18,12 +18,14 @@ import { useWorkspaceData } from '../hooks/useWorkspaceData'
 import { useRealtime } from '../hooks/useRealtime'
 import { useTaskData } from '../hooks/useTaskData'
 import { useTaskRealtime } from '../hooks/useTaskRealtime'
+import { useProjectSprintRealtime } from '../hooks/useProjectSprintRealtime'
 import { useSprintData } from '../hooks/useSprintData'
 import { useLabelData } from '../hooks/useLabelData'
 import { useWorkspaceMembers } from '../hooks/useWorkspaceMembers'
 import { useWorkspaceInvites } from '../hooks/useWorkspaceInvites'
 import { useTaskEditorState } from '../hooks/useTaskEditorState'
 import type { TaskStatus, WorkspaceMember } from './types'
+import { useWorkspacePresence } from '../hooks/useWorkspacePresence'
 import {
   TaskBoard,
   TaskCalendar,
@@ -90,12 +92,23 @@ export default function App() {
   const label = useLabelData(workspace.activeWorkspaceId, notify)
   const member = useWorkspaceMembers(workspace.activeWorkspaceId, notify)
 
+
   useRealtime(workspace.activeWorkspace?.id ?? null)
+  const presence = useWorkspacePresence(
+    workspace.activeWorkspaceId,
+  )
   const refreshTasks = useCallback(async () => {
     task.refreshTasks()
     task.refreshPaginatedTasks()
   }, [task.refreshTasks, task.refreshPaginatedTasks])
   useTaskRealtime({ projectId, onTaskChanged: refreshTasks })
+  useProjectSprintRealtime({
+    workspaceId: workspace.activeWorkspaceId,
+    projectId,
+    onProjectsChanged: workspace.refreshProjects,
+    onSprintsChanged: sprint.refresh,
+    onTasksChanged: refreshTasks,
+  })
 
   const taskEditor = useTaskEditorState({
     updateTask: task.updateTask,
@@ -265,7 +278,7 @@ export default function App() {
   async function removeWorkspaceMember(target: WorkspaceMember) {
     const confirmed = window.confirm(
       `Remove ${target.displayName || target.email} from this workspace? ` +
-        'Their assignments in this workspace will also be cleared.',
+      'Their assignments in this workspace will also be cleared.',
     )
 
     if (!confirmed) return
@@ -391,11 +404,10 @@ export default function App() {
                   key={tabLabel}
                   aria-current={activeTab === tabLabel ? 'page' : undefined}
                   onClick={() => setActiveTab(tabLabel)}
-                  className={`flex items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-semibold ${
-                    activeTab === tabLabel
-                      ? 'border-brand text-brand'
-                      : 'border-transparent text-quiet'
-                  }`}
+                  className={`flex items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-semibold ${activeTab === tabLabel
+                    ? 'border-brand text-brand'
+                    : 'border-transparent text-quiet'
+                    }`}
                 >
                   <Icon size={14} aria-hidden="true" />
                   {tabLabel}
@@ -509,6 +521,7 @@ export default function App() {
                 tasks={task.allTasks}
                 onTaskStatus={saveTaskStatus}
                 onNotice={notify}
+                sprintData={sprint}
                 onTasksChanged={task.refreshTasks}
               />
             )}
@@ -560,6 +573,8 @@ export default function App() {
                 workspaceName={workspace.activeWorkspace?.name}
                 actorRole={workspace.activeWorkspace?.role}
                 members={member.members}
+                onlineUserIds={presence.onlineUserIds}
+                onlineCount={presence.onlineCount}
                 loading={member.isLoadingMembers}
                 error={member.error}
                 updating={member.isUpdatingMember}
@@ -568,7 +583,6 @@ export default function App() {
                 onRemove={removeWorkspaceMember}
               />
             )}
-
             {activeTab === 'Settings' && (
               <SettingsPage
                 theme={theme}

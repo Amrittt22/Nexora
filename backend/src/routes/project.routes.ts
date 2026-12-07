@@ -7,6 +7,7 @@ import {
 } from '../modules/projects/project.service.js'
 import { createProjectSchema } from '../modules/projects/project.schemas.js'
 import { validateBody } from '../middleware/validate.middleware.js'
+import { emitProjectChanged } from '../config/realtime.js'
 import {
   sendError,
   sendSuccess,
@@ -72,6 +73,8 @@ projectRouter.post(
         )
         return
       }
+
+      void emitProjectChanged(workspaceId, project.id, 'created')
 
       sendSuccess(response, 201, { project })
     } catch (error) {

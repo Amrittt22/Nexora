@@ -25,6 +25,7 @@ type Props = {
   onTaskStatus: (taskId: string, status: TaskStatus) => Promise<unknown>
   onNotice: (message: string) => void
   onTasksChanged: () => void
+  sprintData?: ReturnType<typeof useSprintData>
 }
 
 export default function SprintPage({
@@ -34,9 +35,20 @@ export default function SprintPage({
   onTaskStatus,
   onNotice,
   onTasksChanged,
+  sprintData,
 }: Props) {
-  const { sprints, loading, error, refresh } = useSprintData(projectId)
+  const localSprintData = useSprintData(sprintData ? undefined : projectId)
+  const { sprints, loading, error, refresh } = sprintData ?? localSprintData
   const [selectedSprint, setSelectedSprint] = useState<Sprint | null>(null)
+
+  useEffect(() => {
+    setSelectedSprint((current) => {
+      if (!current) return null
+      const updated = sprints.find((s) => s.id === current.id)
+      if (!updated) return null
+      return { ...updated, tasks: updated.tasks ?? current.tasks }
+    })
+  }, [sprints])
   const [showForm, setShowForm] = useState(false)
   const [editingSprint, setEditingSprint] = useState<Sprint | null>(null)
   const [saving, setSaving] = useState(false)
@@ -99,7 +111,7 @@ export default function SprintPage({
     return () => {
       cancelled = true
     }
-  }, [projectId, selectedSprintId])
+  }, [projectId, selectedSprintId, sprints])
 
   async function refreshSelected() {
     if (!projectId || !selectedSprint) return null

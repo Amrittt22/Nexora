@@ -5,6 +5,7 @@ import {
   sendError,
   sendSuccess,
 } from '../utils/api-response.js'
+import { emitSprintChanged } from '../config/realtime.js'
 
 import {
   createSprintForProject,
@@ -87,6 +88,8 @@ sprintRouter.post(
         return
       }
 
+      void emitSprintChanged(projectId, sprint.id, 'created')
+
       sendSuccess(response, 201, { sprint })
     } catch (error) {
       console.error('Sprint creation failed:', error)
@@ -147,6 +150,8 @@ sprintRouter.patch(
         return
       }
 
+      void emitSprintChanged(sprint.projectId, sprint.id, 'updated')
+
       sendSuccess(response, 200, { sprint })
     } catch (error) {
       if (error instanceof Error) {
@@ -179,6 +184,11 @@ sprintRouter.delete('/:sprintId', requireAuth, async (request, response) => {
       return
     }
 
+    const projectId = request.params.projectId
+    if (typeof projectId === 'string') {
+      void emitSprintChanged(projectId, sprintId, 'deleted')
+    }
+
     sendSuccess(response, 200, { message: 'Sprint deleted successfully' })
   } catch (error) {
     console.error('Sprint deletion failed:', error)
@@ -205,6 +215,8 @@ sprintRouter.patch('/:sprintId/start', requireAuth, async (request, response) =>
       sendError(response, 404, 'Sprint not found')
       return
     }
+
+    void emitSprintChanged(sprint.projectId, sprint.id, 'started')
 
     sendSuccess(response, 200, { sprint })
   } catch (error) {
@@ -238,6 +250,8 @@ sprintRouter.patch(
         sendError(response, 404, 'Sprint not found')
         return
       }
+
+      void emitSprintChanged(sprint.projectId, sprint.id, 'completed')
 
       sendSuccess(response, 200, { sprint })
     } catch (error) {
@@ -276,6 +290,8 @@ sprintRouter.put(
         sendError(response, 404, 'Sprint not found')
         return
       }
+
+      void emitSprintChanged(sprint.projectId, sprint.id, 'tasks_assigned')
 
       sendSuccess(response, 200, { sprint })
     } catch (error) {
@@ -320,6 +336,11 @@ sprintRouter.delete(
       if (!removed) {
         sendError(response, 404, 'Task not found in this sprint')
         return
+      }
+
+      const projectId = request.params.projectId
+      if (typeof projectId === 'string') {
+        void emitSprintChanged(projectId, sprintId, 'task_removed')
       }
 
       sendSuccess(response, 200, {
