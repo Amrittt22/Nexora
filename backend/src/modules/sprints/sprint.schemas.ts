@@ -56,7 +56,10 @@ export const setSprintTasksSchema = z.object({
       (ids) => new Set(ids).size === ids.length,
       'Task IDs must be unique',
     ),
+  taskVersions: z.record(z.string().cuid(), z.number().int().min(1)),
 })
+
+export const removeSprintTaskSchema = z.object({ version: z.number().int().min(1) })
 
 export type CreateSprintInput = z.infer<typeof createSprintSchema>
 export type UpdateSprintInput = z.infer<typeof updateSprintSchema>

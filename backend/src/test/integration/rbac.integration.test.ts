@@ -250,6 +250,58 @@ describe('authenticated API access', () => {
 })
 
 describe('workspace RBAC and isolation', () => {
+  it('uses task versions to atomically reject stale task and relationship updates', async () => {
+    authAs(fixture.owner)
+
+    const initialResponse = await request(app)
+      .get(`/api/v1/projects/${fixture.projectA}/tasks`)
+      .set('Authorization', 'Bearer owner-token')
+      .expect(200)
+    const initial = initialResponse.body.tasks.find((task: { id: string }) => task.id === fixture.taskA)
+    expect(initial.version).toBe(1)
+
+    const updatedResponse = await request(app)
+      .patch(`/api/v1/tasks/${fixture.taskA}`)
+      .set('Authorization', 'Bearer owner-token')
+      .send({
+        version: initial.version,
+        title: 'Task A updated',
+        labelIds: [fixture.labelA],
+        assigneeIds: [fixture.member.id],
+      })
+      .expect(200)
+    expect(updatedResponse.body.task.version).toBe(2)
+
+    const staleResponse = await request(app)
+      .patch(`/api/v1/tasks/${fixture.taskA}`)
+      .set('Authorization', 'Bearer owner-token')
+      .send({ version: initial.version, title: 'Stale overwrite', labelIds: [] })
+      .expect(409)
+    expect(staleResponse.body.code).toBe('TASK_VERSION_CONFLICT')
+
+    await request(app)
+      .delete(`/api/v1/tasks/${fixture.taskA}`)
+      .set('Authorization', 'Bearer owner-token')
+      .send({ version: initial.version })
+      .expect(409)
+
+    const persisted = await prisma.task.findUniqueOrThrow({
+      where: { id: fixture.taskA },
+      include: { labels: true, assignees: true },
+    })
+    expect(persisted.title).toBe('Task A updated')
+    expect(persisted.version).toBe(2)
+    expect(persisted.labels.map(({ labelId }) => labelId)).toEqual([fixture.labelA])
+    expect(persisted.assignees.map(({ userId }) => userId)).toEqual([fixture.member.id])
+
+    await request(app)
+      .delete(`/api/v1/tasks/${fixture.taskA}`)
+      .set('Authorization', 'Bearer owner-token')
+      .send({ version: persisted.version })
+      .expect(200)
+    expect(await prisma.task.findUnique({ where: { id: fixture.taskA } })).toBeNull()
+  })
+
   it('allows owners to change roles but rejects member self-escalation', async () => {
     authAs(fixture.owner)
     await request(app)
@@ -352,13 +404,13 @@ describe('workspace RBAC and isolation', () => {
     await request(app)
       .put(`/api/v1/tasks/${fixture.taskB}/labels`)
       .set('Authorization', 'Bearer owner-token')
-      .send({ labelIds: [fixture.labelA] })
+      .send({ labelIds: [fixture.labelA], version: 1 })
       .expect(403)
 
     await request(app)
       .put(`/api/v1/tasks/${fixture.taskB}/assignees`)
       .set('Authorization', 'Bearer owner-token')
-      .send({ userIds: [fixture.owner.id] })
+      .send({ userIds: [fixture.owner.id], version: 1 })
       .expect(403)
   })
 

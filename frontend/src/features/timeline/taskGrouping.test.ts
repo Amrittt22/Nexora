@@ -11,6 +11,7 @@ const task = (id: string, sprintId: string | null, status: Task['status'] = 'TOD
   description: null,
   status,
   priority: 'MEDIUM',
+  version: 1,
   dueDate: null,
   sprintId,
   projectId: 'project-1',

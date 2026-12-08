@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import type { Label, Task, TaskPriority, TaskStatus } from '../../app/types'
+import { ApiRequestError, apiRequest } from '../../lib/api'
+import type { Label, Task, TaskPriority, TaskStatus, TaskUpdateInput } from '../../app/types'
 import { useCommentData } from '../../hooks/useCommentData'
 import { useCommentRealtime } from '../../hooks/useCommentRealtime'
 import TaskActivityTimeline from '../tasks/TaskActivityTimeline'
@@ -147,7 +148,8 @@ type EditTaskModalProps = {
   selectedLabelIds: string[]
   onToggleLabel: (id: string) => void
   onClose: () => void
-  onUpdate: (input: Partial<Task>) => Promise<void>
+  onUpdate: (input: TaskUpdateInput) => Promise<void>
+  onReloadLatest: (task: Task) => void
   onDelete: () => Promise<void>
 } & TaskFormLabels &
   TaskFormAssignees
@@ -166,6 +168,7 @@ export function EditTaskModal({
   isLoadingMembers,
   onClose,
   onUpdate,
+  onReloadLatest,
   onDelete,
   ...labelProps
 }: EditTaskModalProps) {
@@ -178,6 +181,8 @@ export function EditTaskModal({
     'details' | 'activity' | 'comments'
   >('details')
   const [error, setError] = useState('')
+  const [versionConflict, setVersionConflict] = useState(false)
+  const [draftCopied, setDraftCopied] = useState(false)
   const sections = ['details', 'activity', 'comments'] as const
   const commentData = useCommentData(task?.id ?? null)
 
@@ -190,6 +195,9 @@ export function EditTaskModal({
   useEffect(() => {
     if (!task) return
     setSection(initialSection)
+    setError('')
+    setVersionConflict(false)
+    setDraftCopied(false)
     setTitle(task.title)
     setDescription(task.description ?? '')
     setStatus(task.status)
@@ -216,6 +224,38 @@ export function EditTaskModal({
       onClose()
     } catch (submitError) {
       setError(submitError instanceof Error ? submitError.message : 'Could not update task.')
+      setVersionConflict(submitError instanceof ApiRequestError && submitError.code === 'TASK_VERSION_CONFLICT')
+    }
+  }
+
+  async function reloadLatest() {
+    const taskId = task?.id
+    const projectId = task?.projectId
+    if (!taskId || !projectId) return
+    const response = await apiRequest<{ tasks: Task[] }>(`/api/v1/projects/${projectId}/tasks`)
+    const latest = response.tasks.find(candidate => candidate.id === taskId)
+    if (!latest) {
+      setError('This task is no longer available in the project.')
+      return
+    }
+    onReloadLatest(latest)
+  }
+
+  async function copyDraft() {
+    const draft = JSON.stringify({
+      title,
+      description,
+      status,
+      priority,
+      dueDate,
+      labelIds: selectedLabelIds,
+      assigneeIds: selectedAssigneeIds,
+    }, null, 2)
+    try {
+      await navigator.clipboard.writeText(draft)
+      setDraftCopied(true)
+    } catch {
+      setError('Could not copy the draft. Select and copy the edited fields manually before loading the latest version.')
     }
   }
 
@@ -231,6 +271,17 @@ export function EditTaskModal({
           onClose={onClose}
         />
         {error && <p className="mt-3 text-sm text-rose-600" role="alert">{error}</p>}
+        {versionConflict && (
+          <div className="mt-3 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900" role="alert">
+            <p>Another update was saved while you were editing. Your draft is still here.</p>
+            <div className="mt-2 flex gap-3">
+              <button type="button" className="underline" onClick={() => void copyDraft()}>
+                {draftCopied ? 'Draft copied' : 'Copy unsaved draft'}
+              </button>
+              <button type="button" className="underline" onClick={() => void reloadLatest().catch(loadError => setError(loadError instanceof Error ? loadError.message : 'Could not reload latest task.'))}>Load latest version</button>
+            </div>
+          </div>
+        )}
         <div
           className="mt-5 flex border-b border-line"
           role="tablist"

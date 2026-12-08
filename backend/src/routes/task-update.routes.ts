@@ -12,11 +12,13 @@ import {
 import {
   InvalidTaskAssigneesError,
   InvalidTaskLabelsError,
+  TaskVersionConflictError,
 } from '../modules/tasks/task.shared.js'
 import {
   setTaskLabelsSchema,
   setTaskAssigneesSchema,
   updateTaskSchema,
+  deleteTaskSchema,
 } from '../modules/tasks/task.schemas.js'
 import { validateBody } from '../middleware/validate.middleware.js'
 import {
@@ -52,6 +54,14 @@ taskUpdateRouter.patch(
 
       sendSuccess(response, 200, { task })
     } catch (error) {
+      if (error instanceof TaskVersionConflictError) {
+        sendError(response, 409, error.message, error.code)
+        return
+      }
+      if (error instanceof InvalidTaskLabelsError || error instanceof InvalidTaskAssigneesError) {
+        sendError(response, 400, error.message)
+        return
+      }
       console.error('Task update failed:', error)
       sendError(response, 500, 'Unable to update task')
     }
@@ -75,6 +85,7 @@ taskUpdateRouter.put(
         taskId,
         response.locals.authUser.id,
         request.body.labelIds,
+        request.body.version,
       )
 
       if (!task) {
@@ -84,6 +95,10 @@ taskUpdateRouter.put(
 
       sendSuccess(response, 200, { task })
     } catch (error) {
+      if (error instanceof TaskVersionConflictError) {
+        sendError(response, 409, error.message, error.code)
+        return
+      }
       if (error instanceof InvalidTaskLabelsError) {
         sendError(response, 400, error.message)
         return
@@ -112,6 +127,7 @@ taskUpdateRouter.put(
         taskId,
         response.locals.authUser.id,
         request.body.userIds,
+        request.body.version,
       )
 
       if (!task) {
@@ -121,6 +137,10 @@ taskUpdateRouter.put(
 
       sendSuccess(response, 200, { task })
     } catch (error) {
+      if (error instanceof TaskVersionConflictError) {
+        sendError(response, 409, error.message, error.code)
+        return
+      }
       if (error instanceof InvalidTaskAssigneesError) {
         sendError(response, 400, error.message)
         return
@@ -135,6 +155,7 @@ taskUpdateRouter.put(
 taskUpdateRouter.delete(
   '/:taskId',
   requireAuth,
+  validateBody(deleteTaskSchema),
   async (request, response) => {
     const taskId = request.params.taskId
 
@@ -147,6 +168,7 @@ taskUpdateRouter.delete(
       const deleted = await deleteTask(
         taskId,
         response.locals.authUser.id,
+        request.body.version,
       )
 
       if (!deleted) {
@@ -156,6 +178,10 @@ taskUpdateRouter.delete(
 
       sendSuccess(response, 200)
     } catch (error) {
+      if (error instanceof TaskVersionConflictError) {
+        sendError(response, 409, error.message, error.code)
+        return
+      }
       console.error('Task deletion failed:', error)
       sendError(response, 500, 'Unable to delete task')
     }

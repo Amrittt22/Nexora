@@ -33,6 +33,7 @@ export type Task = {
   description: string | null
   status: TaskStatus
   priority: TaskPriority
+  version: number
   dueDate: string | null
   sprintId?: string | null
   projectId: string
@@ -40,4 +41,9 @@ export type Task = {
   updatedAt: string
   labels: Label[]
   assignees: TaskAssignee[]
+}
+
+export type TaskUpdateInput = Partial<Omit<Task, 'labels' | 'assignees'>> & {
+  labelIds?: string[]
+  assigneeIds?: string[]
 }

@@ -5,7 +5,7 @@ import type {
   ListTasksQuery,
 } from './task.schemas.js'
 import { emitTaskChanged } from './task.realtime.js'
-import { canAccessProject, formatTask, taskFields } from './task.shared.js'
+import { canAccessProject, formatTask, taskFields, TaskVersionConflictError, InvalidTaskLabelsError, InvalidTaskAssigneesError } from './task.shared.js'
 import { emitNotificationChanged } from '../notifications/notification.realtime.js'
 
 export async function listTasksForProject(
@@ -224,6 +224,7 @@ export async function updateTask(
       },
       select: {
         id: true,
+        version: true,
         projectId: true,
         title: true,
         description: true,
@@ -236,6 +237,7 @@ export async function updateTask(
             userId: true,
           },
         },
+        labels: { select: { labelId: true } },
       },
     })
 
@@ -243,9 +245,49 @@ export async function updateTask(
       return null
     }
 
-    const updatedTask = await transaction.task.update({
+    if (existingTask.version !== input.version) throw new TaskVersionConflictError()
+
+    const { version, labelIds, assigneeIds, ...changesToApply } = input
+    const project = await transaction.project.findUniqueOrThrow({
+      where: { id: existingTask.projectId },
+      select: { workspaceId: true },
+    })
+    if (labelIds !== undefined) {
+      const validLabels = await transaction.label.findMany({
+        where: { id: { in: labelIds }, workspaceId: project.workspaceId },
+        select: { id: true },
+      })
+      if (validLabels.length !== labelIds.length) throw new InvalidTaskLabelsError()
+    }
+    if (assigneeIds !== undefined) {
+      const validMembers = await transaction.workspaceMember.findMany({
+        where: { workspaceId: project.workspaceId, userId: { in: assigneeIds } },
+        select: { userId: true },
+      })
+      if (validMembers.length !== assigneeIds.length) throw new InvalidTaskAssigneesError()
+    }
+    const cas = await transaction.task.updateMany({
+      where: {
+        id: taskId,
+        version,
+        project: { workspace: { members: { some: { userId } } } },
+      },
+      data: { ...changesToApply, version: { increment: 1 } },
+    })
+    if (cas.count !== 1) throw new TaskVersionConflictError()
+
+    if (labelIds !== undefined) {
+      await transaction.taskLabel.deleteMany({ where: { taskId } })
+      if (labelIds.length) await transaction.taskLabel.createMany({ data: labelIds.map(labelId => ({ taskId, labelId })) })
+    }
+
+    if (assigneeIds !== undefined) {
+      await transaction.taskAssignee.deleteMany({ where: { taskId } })
+      if (assigneeIds.length) await transaction.taskAssignee.createMany({ data: assigneeIds.map(assigneeId => ({ taskId, userId: assigneeId })) })
+    }
+
+    const updatedTask = await transaction.task.findUniqueOrThrow({
       where: { id: taskId },
-      data: input,
       select: taskFields,
     })
 
@@ -254,10 +296,11 @@ export async function updateTask(
       { from: string | null; to: string | null }
     > = {}
     const recipients = new Set<string>()
+    const assignedRecipients = new Set<string>()
 
-    for (const field of Object.keys(input) as Array<keyof UpdateTaskInput>) {
-      const oldValue = existingTask[field]
-      const newValue = updatedTask[field]
+    for (const field of Object.keys(changesToApply)) {
+      const oldValue = (existingTask as unknown as Record<string, unknown>)[field]
+      const newValue = (updatedTask as unknown as Record<string, unknown>)[field]
 
       const from =
         oldValue instanceof Date
@@ -275,6 +318,37 @@ export async function updateTask(
 
       if (from !== to) {
         changes[field] = { from, to }
+      }
+    }
+
+    if (labelIds !== undefined) {
+      const before = new Set(existingTask.labels.map(({ labelId }) => labelId))
+      const after = new Set(labelIds)
+      const addedLabelIds = labelIds.filter(id => !before.has(id))
+      const removedLabelIds = [...before].filter(id => !after.has(id))
+      if (addedLabelIds.length || removedLabelIds.length) {
+        await transaction.taskActivity.create({
+          data: { taskId, projectId: existingTask.projectId, actorId: userId, type: 'LABELS_CHANGED', details: { addedLabelIds, removedLabelIds } },
+        })
+      }
+    }
+
+    if (assigneeIds !== undefined) {
+      const before = new Set(existingTask.assignees.map(({ userId: id }) => id))
+      const after = new Set(assigneeIds)
+      const addedUserIds = assigneeIds.filter(id => !before.has(id))
+      const removedUserIds = [...before].filter(id => !after.has(id))
+      if (addedUserIds.length || removedUserIds.length) {
+        await transaction.taskActivity.create({
+          data: { taskId, projectId: existingTask.projectId, actorId: userId, type: 'ASSIGNEES_CHANGED', details: { addedUserIds, removedUserIds } },
+        })
+      }
+    }
+
+    if (assigneeIds !== undefined) {
+      const priorIds = new Set(existingTask.assignees.map(({ userId }) => userId))
+      for (const assigneeId of assigneeIds) {
+        if (assigneeId !== userId && !priorIds.has(assigneeId)) assignedRecipients.add(assigneeId)
       }
     }
 
@@ -315,9 +389,21 @@ export async function updateTask(
       }
     }
 
+    if (assignedRecipients.size > 0) {
+      await transaction.notification.createMany({
+        data: Array.from(assignedRecipients).map(recipientId => ({
+          type: 'TASK_ASSIGNED',
+          message: `You were assigned to "${updatedTask.title}"`,
+          recipientId,
+          actorId: userId,
+          taskId,
+        })),
+      })
+    }
+
     return {
       task: formatTask(updatedTask),
-      notificationRecipients: Array.from(recipients),
+      notificationRecipients: Array.from(new Set([...recipients, ...assignedRecipients])),
     }
   })
 
@@ -337,7 +423,7 @@ return updatedTask?.task ?? null
 }
 
 
-export async function deleteTask(taskId: string, userId: string) {
+export async function deleteTask(taskId: string, userId: string, version: number) {
   const deletedTask = await prisma.$transaction(async (transaction) => {
     const existingTask = await transaction.task.findFirst({
       where: {
@@ -352,6 +438,7 @@ export async function deleteTask(taskId: string, userId: string) {
       },
       select: {
         id: true,
+        version: true,
         projectId: true,
         title: true,
       },
@@ -360,6 +447,8 @@ export async function deleteTask(taskId: string, userId: string) {
     if (!existingTask) {
       return null
     }
+
+    if (existingTask.version !== version) throw new TaskVersionConflictError()
 
     await transaction.taskActivity.create({
       data: {
@@ -373,9 +462,14 @@ export async function deleteTask(taskId: string, userId: string) {
       },
     })
 
-    await transaction.task.delete({
-      where: { id: taskId },
+    const deleted = await transaction.task.deleteMany({
+      where: {
+        id: taskId,
+        version,
+        project: { workspace: { members: { some: { userId } } } },
+      },
     })
+    if (deleted.count !== 1) throw new TaskVersionConflictError()
 
     return { projectId: existingTask.projectId }
   })

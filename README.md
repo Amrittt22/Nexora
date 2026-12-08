@@ -165,6 +165,10 @@ The frontend sends application reads and mutations to the Express API with its S
 
 Socket.IO complements REST by delivering change events to connected, authorized users. Events identify the affected task, comment, project, sprint, or notification and describe the action. Frontend hooks use those notices to refresh or reconcile the relevant view; persistence and mutation results remain in PostgreSQL and the REST API.
 
+### Optimistic concurrency for task edits
+
+Tasks carry a version number. Task mutations use atomic version checks so an edit based on a stale version returns HTTP `409 Conflict` with code `TASK_VERSION_CONFLICT`. This protects task edits, labels, assignees, sprint assignment and removal, and deletion. Changes to tasks caused by sprint deletion or workspace member removal also account for task versions where applicable. When an edit conflicts, the frontend keeps the unsaved draft and lets the user copy it or explicitly load the latest server version. A successful save continues through the existing realtime event flow: OCC prevents stale writes, while Socket.IO distributes change notifications to connected clients.
+
 ### Workspace-scoped authorization
 
 Protected API requests use the verified Supabase user ID. Services check that user’s membership in the workspace owning the requested project or resource, then apply operation-specific role rules. Socket connections join a workspace room only after the backend confirms a matching workspace membership; a client-supplied workspace ID alone grants no access.
@@ -205,7 +209,7 @@ Realtime updates follow a mutation-first flow:
 
 Each socket is authenticated before connection and automatically joins `user:<userId>` for private notification delivery. A client requests `workspace:join`; the server checks `WorkspaceMember` for that authenticated user and workspace before joining `workspace:<workspaceId>`. Presence tracks socket IDs per user and workspace, so a user remains online while any of their connections (including another tab) is active. The server sends current presence through a snapshot and broadcasts changes as connections join or leave.
 
-The shared frontend Socket.IO service enables reconnection, obtains the current Supabase session token for connection authentication, remembers joined workspace IDs, and requests those joins again after reconnecting. Realtime hooks refresh relevant data or request a new presence snapshot. Socket payloads are change notices; they do not replace REST reads or PostgreSQL as the source of truth. Nexora does not currently implement simultaneous-edit conflict resolution.
+The shared frontend Socket.IO service enables reconnection, obtains the current Supabase session token for connection authentication, remembers joined workspace IDs, and requests those joins again after reconnecting. Realtime hooks refresh relevant data or request a new presence snapshot. Socket payloads are change notices; they do not replace REST reads or PostgreSQL as the source of truth. Task OCC rejects stale writes with `409 Conflict` and `TASK_VERSION_CONFLICT`; Socket.IO distributes successful change notifications but does not resolve concurrent edits.
 
 ### Task update event sequence
 
@@ -547,7 +551,7 @@ Backend automated coverage includes authentication middleware, task and sprint s
 
 The backend test setup requires `backend/.env.test` to define `TEST_DATABASE_URL` for a local PostgreSQL database named `devflow_test`. Its guard rejects non-local hosts and other database names. Never use the production Supabase database for destructive tests. Do not run destructive reset commands against production.
 
-**Project deletion verification:** the backend full suite passed with 98 tests across 12 files; focused project deletion and realtime checks passed with 18 tests; backend and frontend production builds passed; local database integrity checks passed. Manual project deletion was also exercised successfully. These results do not establish full product E2E coverage.
+**Project deletion verification:** the backend full suite passed with 99 tests across 12 files; focused project deletion and realtime checks passed with 18 tests; backend and frontend production builds passed; local database integrity checks passed. Manual project deletion was also exercised successfully. These results do not establish full product E2E coverage.
 
 No Playwright or Cypress browser E2E setup is currently configured, so authenticated multi-user deletion scenarios and live cross-client browser behavior have not been verified automatically. The frontend has a Vitest config and a timeline grouping test file, but no frontend test script or Vitest dependency is declared in `frontend/package.json`.
 

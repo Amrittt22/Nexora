@@ -1,8 +1,8 @@
 import { useCallback, useState, type Dispatch, type SetStateAction } from 'react'
-import type { Task } from '../app/types'
+import type { Task, TaskUpdateInput } from '../app/types'
 
 type UseTaskEditorStateParams = {
-  updateTask: (id: string, input: Partial<Task>) => Promise<Task>
+  updateTask: (id: string, input: TaskUpdateInput) => Promise<Task>
   deleteTask: (task: Task) => Promise<void>
   createLabel: (name: string, color: string) => Promise<{ id: string }>
   notify: (message: string) => void
@@ -49,6 +49,12 @@ export function useTaskEditorState({
     [],
   )
 
+  const reloadEditingTask = useCallback((task: Task) => {
+    setEditingTask(task)
+    setEditTaskLabelIds(task.labels.map(label => label.id))
+    setEditTaskAssigneeIds(task.assignees.map(assignee => assignee.id))
+  }, [])
+
   const closeCreateTaskModal = useCallback(() => {
     setTaskModalOpen(false)
     setCreateTaskLabelIds([])
@@ -72,7 +78,7 @@ export function useTaskEditorState({
   )
 
   const updateEditingTask = useCallback(
-    async (input: Partial<Task>) => {
+    async (input: TaskUpdateInput) => {
       if (!editingTask) return
 
       try {
@@ -122,6 +128,7 @@ export function useTaskEditorState({
     newLabelColor,
     setNewLabelColor,
     openTaskEditor,
+    reloadEditingTask,
     closeCreateTaskModal,
     toggleCreateLabel: (id: string) => toggleId(id, setCreateTaskLabelIds),
     toggleEditLabel: (id: string) => toggleId(id, setEditTaskLabelIds),

@@ -226,7 +226,7 @@ describe('Project and Sprint realtime route emissions', () => {
 
     const assignRes = await request(app)
       .put('/api/v1/projects/proj-1/sprints/sprint-1/tasks')
-      .send({ taskIds: ['ckl12345600000101abcdefgh'] })
+      .send({ taskIds: ['ckl12345600000101abcdefgh'], taskVersions: { ckl12345600000101abcdefgh: 1 } })
 
     expect(assignRes.status).toBe(200)
     expect(emitSprintChangedMock).toHaveBeenCalledWith(
@@ -235,9 +235,9 @@ describe('Project and Sprint realtime route emissions', () => {
       'tasks_assigned',
     )
 
-    const removeRes = await request(app).delete(
-      '/api/v1/projects/proj-1/sprints/sprint-1/tasks/task-1',
-    )
+    const removeRes = await request(app)
+      .delete('/api/v1/projects/proj-1/sprints/sprint-1/tasks/task-1')
+      .send({ version: 1 })
 
     expect(removeRes.status).toBe(200)
     expect(emitSprintChangedMock).toHaveBeenCalledWith(

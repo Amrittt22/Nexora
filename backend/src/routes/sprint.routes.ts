@@ -24,7 +24,9 @@ import {
   updateSprintSchema,
   listSprintsQuerySchema,
   setSprintTasksSchema,
+  removeSprintTaskSchema,
 } from '../modules/sprints/sprint.schemas.js'
+import { TaskVersionConflictError } from '../modules/tasks/task.shared.js'
 
 const sprintRouter = Router({ mergeParams: true })
 
@@ -255,6 +257,10 @@ sprintRouter.patch(
 
       sendSuccess(response, 200, { sprint })
     } catch (error) {
+      if (error instanceof TaskVersionConflictError) {
+        sendError(response, 409, error.message, error.code)
+        return
+      }
       sendError(
         response,
         400,
@@ -295,6 +301,10 @@ sprintRouter.put(
 
       sendSuccess(response, 200, { sprint })
     } catch (error) {
+      if (error instanceof TaskVersionConflictError) {
+        sendError(response, 409, error.message, error.code)
+        return
+      }
       sendError(
         response,
         400,
@@ -310,6 +320,7 @@ sprintRouter.put(
 sprintRouter.delete(
   '/:sprintId/tasks/:taskId',
   requireAuth,
+  validateBody(removeSprintTaskSchema),
   async (request, response) => {
     const { sprintId, taskId } = request.params
 
@@ -326,6 +337,7 @@ sprintRouter.delete(
         sprintId,
         taskId,
         response.locals.authUser.id,
+        request.body.version,
       )
 
       if (removed === null) {
@@ -347,6 +359,10 @@ sprintRouter.delete(
         message: 'Task removed from sprint successfully',
       })
     } catch (error) {
+      if (error instanceof TaskVersionConflictError) {
+        sendError(response, 409, error.message, error.code)
+        return
+      }
       console.error('Task removal from sprint failed:', error)
       sendError(response, 500, 'Unable to remove task from sprint')
     }

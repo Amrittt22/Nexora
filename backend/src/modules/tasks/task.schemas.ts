@@ -26,6 +26,7 @@ export const createTaskSchema = z.object({
 })
 export const updateTaskSchema = z
   .object({
+    version: z.number().int().min(1),
     title: z
       .string()
       .trim()
@@ -46,13 +47,31 @@ export const updateTaskSchema = z
       .transform((value) => new Date(value))
       .nullable()
       .optional(),
+    labelIds: z
+      .array(z.string().cuid())
+      .max(10, 'A task can have at most 10 labels')
+      .refine(
+        (labelIds) => new Set(labelIds).size === labelIds.length,
+        'Labels must be unique',
+      )
+      .optional(),
+    assigneeIds: z
+      .array(z.string().min(1, 'Assignee IDs must not be empty'))
+      .max(10, 'A task can have at most 10 assignees')
+      .refine(
+        (assigneeIds) => new Set(assigneeIds).size === assigneeIds.length,
+        'Assignees must be unique',
+      )
+      .optional(),
   })
   .refine(
-    (data) => Object.values(data).some((value) => value !== undefined),
+    ({ version: _version, ...changes }) =>
+      Object.values(changes).some((value) => value !== undefined),
     'Send at least one field to update',
   )
 
 export const setTaskLabelsSchema = z.object({
+  version: z.number().int().min(1),
   labelIds: z
     .array(z.string().cuid())
     .max(10, 'A task can have at most 10 labels')
@@ -63,6 +82,7 @@ export const setTaskLabelsSchema = z.object({
 })
 
 export const setTaskAssigneesSchema = z.object({
+  version: z.number().int().min(1),
   userIds: z
     .array(z.string().min(1, 'Assignee IDs must not be empty'))
     .max(10, 'A task can have at most 10 assignees')
@@ -71,6 +91,8 @@ export const setTaskAssigneesSchema = z.object({
       'Assignees must be unique',
     ),
 })
+
+export const deleteTaskSchema = z.object({ version: z.number().int().min(1) })
 export const listTasksQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(10),

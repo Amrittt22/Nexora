@@ -6,6 +6,7 @@ export const taskFields = {
   description: true,
   status: true,
   priority: true,
+  version: true,
   dueDate: true,
   sprintId: true,
   projectId: true,
@@ -71,6 +72,15 @@ export class InvalidTaskLabelsError extends Error {
 export class InvalidTaskAssigneesError extends Error {
   constructor() {
     super('One or more assignees do not belong to this workspace')
+  }
+}
+
+export class TaskVersionConflictError extends Error {
+  readonly code = 'TASK_VERSION_CONFLICT'
+
+  constructor() {
+    super('This task was modified by another user. Reload the latest version before saving.')
+    this.name = 'TaskVersionConflictError'
   }
 }
 

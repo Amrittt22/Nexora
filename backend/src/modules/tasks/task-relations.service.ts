@@ -3,6 +3,7 @@ import {
   formatTask,
   InvalidTaskAssigneesError,
   InvalidTaskLabelsError,
+  TaskVersionConflictError,
   taskFields,
 } from './task.shared.js'
 import { emitNotificationChanged } from '../notifications/notification.realtime.js'
@@ -11,6 +12,7 @@ export async function setTaskLabels(
   taskId: string,
   userId: string,
   labelIds: string[],
+  version: number,
 ) {
   return prisma.$transaction(async (transaction) => {
     const task = await transaction.task.findFirst({
@@ -26,6 +28,7 @@ export async function setTaskLabels(
       },
       select: {
         id: true,
+        version: true,
         projectId: true,
         labels: {
           select: {
@@ -43,6 +46,7 @@ export async function setTaskLabels(
     if (!task) {
       return null
     }
+    if (task.version !== version) throw new TaskVersionConflictError()
 
     const matchingLabels = await transaction.label.findMany({
       where: {
@@ -59,6 +63,9 @@ export async function setTaskLabels(
     if (matchingLabels.length !== labelIds.length) {
       throw new InvalidTaskLabelsError()
     }
+
+    const cas = await transaction.task.updateMany({ where: { id: taskId, version }, data: { version: { increment: 1 } } })
+    if (cas.count !== 1) throw new TaskVersionConflictError()
 
     const previousLabelIds = task.labels.map(({ labelId }) => labelId)
     const previousLabelIdSet = new Set(previousLabelIds)
@@ -111,6 +118,7 @@ export async function setTaskAssignees(
   taskId: string,
   userId: string,
   assigneeIds: string[],
+  version: number,
 ) {
   const result = await prisma.$transaction(async (transaction) => {
     const task = await transaction.task.findFirst({
@@ -124,6 +132,7 @@ export async function setTaskAssignees(
       },
       select: {
         id: true,
+        version: true,
         title: true,
         projectId: true,
         assignees: { select: { userId: true } },
@@ -132,6 +141,7 @@ export async function setTaskAssignees(
     })
 
     if (!task) return null
+    if (task.version !== version) throw new TaskVersionConflictError()
 
     const matchingMembers = await transaction.workspaceMember.findMany({
       where: {
@@ -144,6 +154,9 @@ export async function setTaskAssignees(
     if (matchingMembers.length !== assigneeIds.length) {
       throw new InvalidTaskAssigneesError()
     }
+
+    const cas = await transaction.task.updateMany({ where: { id: taskId, version }, data: { version: { increment: 1 } } })
+    if (cas.count !== 1) throw new TaskVersionConflictError()
 
     const previousUserIds = task.assignees.map(({ userId }) => userId)
     const previousUserIdSet = new Set(previousUserIds)

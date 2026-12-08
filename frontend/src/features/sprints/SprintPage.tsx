@@ -284,7 +284,10 @@ export default function SprintPage({
 
     setActionLoading(true)
     try {
-      await setSprintTasks(projectId, selectedSprint.id, selectedTaskIds)
+      const taskVersions = Object.fromEntries(
+        selectedTaskIds.map(id => [id, tasks.find(task => task.id === id)?.version]),
+      ) as Record<string, number>
+      await setSprintTasks(projectId, selectedSprint.id, selectedTaskIds, taskVersions)
       onTasksChanged()
       setSelectedTaskIds([])
       setShowTaskPicker(false)
@@ -311,7 +314,9 @@ export default function SprintPage({
     setRemovingTaskId(taskId)
     setDetailError(null)
     try {
-      await removeSprintTask(projectId, selectedSprint.id, taskId)
+      const version = tasks.find(task => task.id === taskId)?.version
+      if (version === undefined) throw new Error('Task is no longer available. Refresh and try again.')
+      await removeSprintTask(projectId, selectedSprint.id, taskId, version)
       onTasksChanged()
       refresh()
       try {

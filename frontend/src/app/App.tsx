@@ -283,7 +283,9 @@ export default function App() {
   }
 
   async function saveTaskStatus(id: string, status: TaskStatus) {
-    const updated = await task.updateTask(id, { status })
+    const current = task.allTasks.find((item) => item.id === id)
+    if (!current) throw new Error('Task is no longer available')
+    const updated = await task.updateTask(id, { status, version: current.version })
     notify(`Task moved to ${status.replace('_', ' ').toLowerCase()}`)
     return updated
   }
@@ -755,25 +757,14 @@ export default function App() {
         onRetry={label.refreshLabels}
         onClose={() => taskEditor.setEditingTask(null)}
         onUpdate={async (input) => {
-          try {
-            await taskEditor.updateEditingTask(input)
-            await task.setTaskLabels(
-              taskEditor.editingTask!.id,
-              taskEditor.editTaskLabelIds,
-            )
-            await task.setTaskAssignees(
-              taskEditor.editingTask!.id,
-              taskEditor.editTaskAssigneeIds,
-            )
-          } catch (error) {
-            notify(
-              error instanceof Error
-                ? error.message
-                : 'Could not save task assignees',
-            )
-            throw error
-          }
+          await taskEditor.updateEditingTask({
+            ...input,
+            version: taskEditor.editingTask!.version,
+            labelIds: taskEditor.editTaskLabelIds,
+            assigneeIds: taskEditor.editTaskAssigneeIds,
+          })
         }}
+        onReloadLatest={taskEditor.reloadEditingTask}
         onDelete={taskEditor.deleteEditingTask}
       />
 

@@ -326,6 +326,16 @@ export async function removeWorkspaceMember(
 
     // Delete assignments only for tasks whose projects belong
     // to this workspace. Do not delete the user's other assignments.
+    const affectedTasks = await transaction.task.findMany({
+      where: { project: { workspaceId }, assignees: { some: { userId: targetUserId } } },
+      select: { id: true },
+    })
+    if (affectedTasks.length) {
+      await transaction.task.updateMany({
+        where: { id: { in: affectedTasks.map(task => task.id) } },
+        data: { version: { increment: 1 } },
+      })
+    }
     await transaction.taskAssignee.deleteMany({
       where: {
         userId: targetUserId,

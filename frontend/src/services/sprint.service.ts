@@ -104,12 +104,13 @@ export async function setSprintTasks(
   projectId: string,
   sprintId: string,
   taskIds: string[],
+  taskVersions: Record<string, number>,
 ) {
   const response = await apiRequest<{ sprint: Sprint }>(
     `${base(projectId)}/${sprintId}/tasks`,
     {
       method: 'PUT',
-      body: JSON.stringify({ taskIds }),
+      body: JSON.stringify({ taskIds, taskVersions }),
     },
   )
   return response.sprint
@@ -119,9 +120,10 @@ export async function removeSprintTask(
   projectId: string,
   sprintId: string,
   taskId: string,
+  version: number,
 ) {
   return apiRequest<{ message: string }>(
     `${base(projectId)}/${sprintId}/tasks/${taskId}`,
-    { method: 'DELETE' },
+    { method: 'DELETE', body: JSON.stringify({ version }) },
   )
 }

@@ -17,9 +17,11 @@ export function sendError(
   response: Response,
   statusCode: number,
   message: string,
+  code?: string,
 ) {
   return response.status(statusCode).json({
     success: false,
+    ...(code ? { code } : {}),
     message,
   })
 }

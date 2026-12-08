@@ -47,12 +47,15 @@ Nexora is a full-stack collaboration and project management platform for softwar
 - Realtime sprint lifecycle and task-visibility synchronization.
 - Sprint detail GET requests do not emit lifecycle events; lifecycle events are emitted by mutation routes.
 
-### Realtime collaboration
+### Realtime collaboration — complete
 
 - Live task, comment, notification, project, and sprint changes.
 - Online workspace member presence and presence snapshots.
 - Socket reconnection, workspace rejoining, and relevant data resynchronization.
+- Simultaneous task edit conflict handling using optimistic concurrency control (OCC): tasks have versions, mutations check versions atomically, and stale writes return HTTP `409 Conflict` with `TASK_VERSION_CONFLICT`.
+- The frontend preserves an unsaved draft after a conflict and lets the user copy it or explicitly load the latest server version.
 - REST APIs and PostgreSQL remain the source of truth; realtime events prompt clients to refresh or reconcile local state.
+- OCC prevents stale writes; Socket.IO distributes change notifications.
 
 ### Reliability and architecture
 
@@ -66,7 +69,7 @@ Nexora is a full-stack collaboration and project management platform for softwar
 
 These checks refer to the project deletion implementation and its current verification state. They do not imply that every product feature has full end-to-end coverage.
 
-- **Automated backend:** full suite passed with 98 tests across 12 files; focused deletion and realtime checks passed with 18 tests.
+- **Automated backend:** full suite passed with 99 tests across 12 files; focused deletion and realtime checks passed with 18 tests.
 - **Builds:** backend and frontend production builds passed.
 - **Database integrity:** local test-database checks passed for project-owned task, sprint, comment, assignment, label-link, activity, and notification cleanup, while preserving workspace-owned and unrelated data.
 - **Manual:** project deletion was manually exercised successfully.
@@ -114,7 +117,6 @@ Destructive integration tests must use the guarded local PostgreSQL database `de
 - Security and authorization audit.
 - Performance testing.
 - Responsive and accessibility regression testing.
-- Define and verify behavior for simultaneous edits.
 
 ### Stage 4 — UI polish
 

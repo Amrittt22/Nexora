@@ -86,6 +86,7 @@ describe('setSprintTasksSchema', () => {
     expect(
       setSprintTasksSchema.safeParse({
         taskIds: ['clxxxxxxxxxxxxxxxxxxxxxxxxx'],
+        taskVersions: { clxxxxxxxxxxxxxxxxxxxxxxxxx: 1 },
       }).success,
     ).toBe(true)
   })
@@ -97,13 +98,14 @@ describe('setSprintTasksSchema', () => {
           'clxxxxxxxxxxxxxxxxxxxxxxxxx',
           'clxxxxxxxxxxxxxxxxxxxxxxxxx',
         ],
+        taskVersions: { clxxxxxxxxxxxxxxxxxxxxxxxxx: 1 },
       }).success,
     ).toBe(false)
   })
 
   it('accepts an empty task list', () => {
     expect(
-      setSprintTasksSchema.safeParse({ taskIds: [] }).success,
+      setSprintTasksSchema.safeParse({ taskIds: [], taskVersions: {} }).success,
     ).toBe(true)
   })
 })

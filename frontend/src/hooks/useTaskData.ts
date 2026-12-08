@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { apiRequest } from '../lib/api'
-import type { DueDateFilter, Task, TaskPriority, TaskStatus } from '../app/types'
+import type { DueDateFilter, Task, TaskPriority, TaskStatus, TaskUpdateInput } from '../app/types'
 
 export function useTaskData(
   projectId: string | undefined,
@@ -213,25 +213,10 @@ export function useTaskData(
       })
       let taskWithLabels = task
       if (labelIds.length > 0) {
-        const response = await apiRequest<{ task: Task }>(
-          `/api/v1/tasks/${task.id}/labels`,
-          {
-            method: 'PUT',
-            body: JSON.stringify({ labelIds }),
-          },
-        )
-        taskWithLabels = response.task
+        taskWithLabels = await setTaskLabels(task.id, labelIds, taskWithLabels.version)
       }
       if (assigneeIds.length > 0) {
-        const response = await apiRequest<{ task: Task }>(
-          `/api/v1/tasks/${task.id}/assignees`,
-          {
-            method: 'PUT',
-            body: JSON.stringify({ userIds: assigneeIds }),
-          },
-        )
-
-        taskWithLabels = response.task
+        taskWithLabels = await setTaskAssignees(task.id, assigneeIds, taskWithLabels.version)
       }
       setTasks((current) => [taskWithLabels, ...current])
       refreshPaginatedTasks()
@@ -241,7 +226,7 @@ export function useTaskData(
     }
   }
 
-  async function updateTask(taskId: string, input: Partial<Task>) {
+  async function updateTask(taskId: string, input: TaskUpdateInput) {
     setIsUpdatingTask(true)
     try {
       const { task } = await apiRequest<{ task: Task }>(`/api/v1/tasks/${taskId}`, {
@@ -257,12 +242,15 @@ export function useTaskData(
 
   }
 
-  async function setTaskLabels(taskId: string, labelIds: string[]) {
+  async function setTaskLabels(taskId: string, labelIds: string[], expectedVersion?: number) {
+    const current = tasks.find((item) => item.id === taskId)
+    const version = expectedVersion ?? current?.version
+    if (version === undefined) throw new Error('Task is no longer available')
     const { task } = await apiRequest<{ task: Task }>(
       `/api/v1/tasks/${taskId}/labels`,
       {
         method: 'PUT',
-        body: JSON.stringify({ labelIds }),
+        body: JSON.stringify({ labelIds, version }),
       },
     )
     setTasks((current) => current.map((item) => item.id === task.id ? task : item))
@@ -272,12 +260,16 @@ export function useTaskData(
   async function setTaskAssignees(
     taskId: string,
     userIds: string[],
+    expectedVersion?: number,
   ) {
+    const current = tasks.find((item) => item.id === taskId)
+    const version = expectedVersion ?? current?.version
+    if (version === undefined) throw new Error('Task is no longer available')
     const { task } = await apiRequest<{ task: Task }>(
       `/api/v1/tasks/${taskId}/assignees`,
       {
         method: 'PUT',
-        body: JSON.stringify({ userIds }),
+        body: JSON.stringify({ userIds, version }),
       },
     )
 
@@ -291,7 +283,10 @@ export function useTaskData(
   async function deleteTask(task: Task) {
     setIsDeletingTask(true)
     try {
-      await apiRequest<{ success: boolean }>(`/api/v1/tasks/${task.id}`, { method: 'DELETE' })
+      await apiRequest<{ success: boolean }>(`/api/v1/tasks/${task.id}`, {
+        method: 'DELETE',
+        body: JSON.stringify({ version: task.version }),
+      })
       setTasks((current) => current.filter((item) => item.id !== task.id))
       refreshPaginatedTasks()
       notify(`Task "${task.title}" deleted`)

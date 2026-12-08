@@ -6,6 +6,7 @@ import type {
   ListSprintsQuery,
   SetSprintTasksInput,
 } from './sprint.schemas.js'
+import { TaskVersionConflictError } from '../tasks/task.shared.js'
 
 async function canAccessProject(projectId: string, userId: string) {
   return prisma.project.findFirst({
@@ -172,8 +173,12 @@ export async function deleteSprint(
 
   if (!sprint) return false
 
-  await prisma.sprint.delete({
-    where: { id: sprintId },
+  await prisma.$transaction(async transaction => {
+    await transaction.task.updateMany({
+      where: { sprintId },
+      data: { sprintId: null, version: { increment: 1 } },
+    })
+    await transaction.sprint.delete({ where: { id: sprintId } })
   })
 
   return true
@@ -245,7 +250,7 @@ export async function setSprintTasks(
         id: { in: input.taskIds },
         projectId: sprint.projectId,
       },
-      select: { id: true },
+      select: { id: true, version: true, sprintId: true },
     })
 
     if (matchingTasks.length !== input.taskIds.length) {
@@ -269,13 +274,15 @@ export async function setSprintTasks(
       )
     }
 
-    await transaction.task.updateMany({
-      where: {
-        id: { in: input.taskIds },
-        projectId: sprint.projectId,
-      },
-      data: { sprintId },
-    })
+    const changedTasks = matchingTasks.filter(task => task.sprintId !== sprintId)
+    for (const task of changedTasks) {
+      if (input.taskVersions[task.id] !== task.version) throw new TaskVersionConflictError()
+      const updated = await transaction.task.updateMany({
+        where: { id: task.id, version: task.version, projectId: sprint.projectId },
+        data: { sprintId, version: { increment: 1 } },
+      })
+      if (updated.count !== 1) throw new TaskVersionConflictError()
+    }
 
     return transaction.sprint.findUnique({
       where: { id: sprintId },
@@ -297,19 +304,24 @@ export async function removeTaskFromSprint(
   sprintId: string,
   taskId: string,
   userId: string,
+  version: number,
 ) {
   const sprint = await canAccessSprint(sprintId, userId)
 
   if (!sprint) return null
 
-  const result = await prisma.task.updateMany({
-    where: {
-      id: taskId,
-      projectId: sprint.projectId,
-      sprintId,
-    },
-    data: { sprintId: null },
+  return prisma.$transaction(async transaction => {
+    const task = await transaction.task.findFirst({
+      where: { id: taskId, projectId: sprint.projectId, sprintId },
+      select: { version: true },
+    })
+    if (!task) return false
+    if (task.version !== version) throw new TaskVersionConflictError()
+    const result = await transaction.task.updateMany({
+      where: { id: taskId, projectId: sprint.projectId, sprintId, version },
+      data: { sprintId: null, version: { increment: 1 } },
+    })
+    if (result.count !== 1) throw new TaskVersionConflictError()
+    return true
   })
-
-  return result.count > 0
 }

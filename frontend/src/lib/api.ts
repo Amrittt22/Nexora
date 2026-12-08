@@ -6,6 +6,13 @@ type ApiOptions = Omit<RequestInit, 'headers'> & {
   headers?: HeadersInit
 }
 
+export class ApiRequestError extends Error {
+  constructor(message: string, readonly status: number, readonly code?: string) {
+    super(message)
+    this.name = 'ApiRequestError'
+  }
+}
+
 export async function apiRequest<T>(
   path: string,
   options: ApiOptions = {},
@@ -30,8 +37,10 @@ export async function apiRequest<T>(
   const result = await response.json()
 
   if (!response.ok) {
-    throw new Error(
+    throw new ApiRequestError(
       result.message ?? result.error ?? 'The request failed.',
+      response.status,
+      result.code,
     )
   }
 
