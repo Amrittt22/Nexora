@@ -2,9 +2,9 @@ import type { TaskStatus } from '../../app/types'
 import type { SprintStatus } from '../../services/sprint.service'
 
 export const sprintStatusStyles: Record<SprintStatus, string> = {
-  PLANNED: 'bg-slate-100 text-slate-700 dark:bg-slate-700/40 dark:text-slate-200',
-  ACTIVE: 'bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300',
-  COMPLETED: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300',
+  PLANNED: 'bg-slate-700/40 text-slate-200',
+  ACTIVE: 'bg-lime-900/40 text-lime-300',
+  COMPLETED: 'bg-emerald-900/40 text-emerald-300',
 }
 
 export function dateLabel(value: string) {

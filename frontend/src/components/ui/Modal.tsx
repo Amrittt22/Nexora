@@ -68,14 +68,14 @@ export function Modal({
   }, [])
 
   return (
-    <div className="fixed inset-0 z-30 grid place-items-center overflow-y-auto bg-black/40 p-4">
+    <div className="modal-backdrop fixed inset-0 z-30 grid place-items-center overflow-y-auto bg-black/40 p-4">
       <div
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-label={title}
         tabIndex={-1}
-        className="flex max-h-full w-full justify-center overflow-y-auto outline-none"
+        className="modal-dialog-shell flex max-h-full w-full justify-center overflow-y-auto outline-none"
       >
         {children}
       </div>

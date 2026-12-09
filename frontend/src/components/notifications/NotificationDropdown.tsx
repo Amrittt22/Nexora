@@ -15,6 +15,8 @@ type NotificationDropdownProps = {
   unreadCount: number
   loading: boolean
   error: string | null
+  authLoading: boolean
+  isAuthenticated: boolean
   isMarkingAllRead: boolean
   markingNotificationIds: string[]
   anchorRef: RefObject<HTMLButtonElement>
@@ -56,6 +58,8 @@ export default function NotificationDropdown({
   unreadCount,
   loading,
   error,
+  authLoading,
+  isAuthenticated,
   isMarkingAllRead,
   markingNotificationIds,
   anchorRef,
@@ -128,14 +132,14 @@ export default function NotificationDropdown({
       role="region"
       aria-label="Notifications"
       style={mobilePosition}
-      className="notification-dropdown absolute right-0 top-full z-[70] mt-3 flex w-[380px] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900"
+      className="notification-dropdown absolute right-0 top-full z-[70] mt-3 flex w-[380px] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-lg border border-line bg-panel shadow-xl"
     >
-      <div className="flex shrink-0 items-center justify-between border-b border-slate-200 px-4 py-4 dark:border-slate-700">
+      <div className="flex shrink-0 items-center justify-between border-b border-line px-4 py-3">
         <div>
-          <h3 className="text-base font-semibold text-slate-900 dark:text-white">
+          <h3 className="text-sm font-semibold text-ink">
             Notifications
           </h3>
-          <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+          <p className="mt-0.5 text-xs text-quiet">
             {unreadCount} unread
           </p>
         </div>
@@ -148,7 +152,7 @@ export default function NotificationDropdown({
               onClick={() => {
                 void onMarkAllAsRead()
               }}
-              className="flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium text-indigo-600 transition hover:bg-indigo-50 dark:text-indigo-400 dark:hover:bg-slate-800"
+              className="flex items-center gap-1 rounded-md px-2 py-1.5 text-xs font-medium text-brand transition hover:bg-brand-soft"
             >
               <CheckCheck size={15} />
               {isMarkingAllRead ? 'Marking…' : 'Mark all read'}
@@ -159,7 +163,7 @@ export default function NotificationDropdown({
             type="button"
             onClick={onClose}
             aria-label="Close notifications"
-            className="rounded-lg p-1.5 text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white"
+            className="rounded-md p-1.5 text-quiet transition hover:bg-canvas hover:text-ink"
           >
             <X size={17} />
           </button>
@@ -176,8 +180,16 @@ export default function NotificationDropdown({
       )}
 
       <div className="max-h-[420px] min-h-0 flex-1 overflow-y-auto">
-        {loading && notifications.length === 0 ? (
-          <div className="px-4 py-10 text-center text-sm text-slate-500 dark:text-slate-400" role="status" aria-live="polite">
+        {authLoading ? (
+          <div className="px-4 py-10 text-center text-sm text-quiet" role="status" aria-live="polite">
+            Checking your session...
+          </div>
+        ) : !isAuthenticated ? (
+          <div className="px-4 py-10 text-center text-sm text-quiet" role="status">
+            Sign in to access your notifications.
+          </div>
+        ) : loading && notifications.length === 0 ? (
+        <div className="px-4 py-10 text-center text-sm text-quiet" role="status" aria-live="polite">
             Loading notifications...
           </div>
         ) : error && notifications.length === 0 ? (
@@ -189,13 +201,13 @@ export default function NotificationDropdown({
           </div>
         ) : notifications.length === 0 ? (
           <div className="flex flex-col items-center px-4 py-12 text-center">
-            <div className="mb-3 rounded-full bg-slate-100 p-4 dark:bg-slate-800">
-              <Bell size={24} className="text-slate-400" />
+            <div className="mb-3 rounded-full bg-canvas p-4">
+              <Bell size={24} className="text-quiet" />
             </div>
-            <p className="text-sm font-medium text-slate-800 dark:text-slate-200">
+            <p className="text-sm font-medium text-ink">
               You're all caught up!
             </p>
-            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+            <p className="mt-1 text-xs text-quiet">
               New notifications will appear here.
             </p>
           </div>
@@ -206,13 +218,13 @@ export default function NotificationDropdown({
             return (
               <div
                 key={notification.id}
-                className={`group flex gap-3 border-b border-slate-100 px-4 py-3 transition last:border-b-0 dark:border-slate-800 ${
+                className={`group flex gap-3 border-b border-line px-4 py-3 transition last:border-b-0 ${
                   notification.isRead
-                    ? 'bg-white dark:bg-slate-900'
-                    : 'bg-indigo-50/70 dark:bg-indigo-950/30'
+                    ? 'bg-panel'
+                    : 'bg-brand-soft'
                 }`}
               >
-                <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-indigo-600 shadow-sm dark:bg-slate-800 dark:text-indigo-400">
+                <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-canvas text-brand">
                   <Icon size={17} />
                 </div>
 
@@ -221,7 +233,7 @@ export default function NotificationDropdown({
                   onClick={() => onNotificationClick(notification)}
                   className="min-w-0 flex-1 text-left"
                 >
-                  <p className="break-words text-sm leading-5 text-slate-800 dark:text-slate-200">
+                    <p className="break-words text-sm leading-5 text-ink">
                     {!notification.isRead && (
                       <span className="sr-only">Unread notification. </span>
                     )}
@@ -229,12 +241,12 @@ export default function NotificationDropdown({
                   </p>
 
                   {notification.task && (
-                    <p className="mt-1 truncate text-xs font-medium text-indigo-600 dark:text-indigo-400">
+                    <p className="mt-1 truncate text-xs font-medium text-brand">
                       {notification.task.title}
                     </p>
                   )}
 
-                  <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+                  <p className="mt-1.5 text-xs text-quiet">
                     {getTimeAgo(notification.createdAt)}
                   </p>
                 </button>
@@ -242,14 +254,14 @@ export default function NotificationDropdown({
                 <div className="flex shrink-0 flex-col items-center justify-center gap-2">
                   {!notification.isRead && (
                     <>
-                      <span className="h-2 w-2 rounded-full bg-indigo-600" />
+                      <span className="h-2 w-2 rounded-full bg-brand" />
                       <button
                         type="button"
                         disabled={markingNotificationIds.includes(notification.id)}
                         title="Mark as read"
                         aria-label={`Mark as read: ${notification.message}`}
                         onClick={() => void onMarkAsRead(notification.id)}
-                        className="text-slate-400 opacity-0 transition hover:text-indigo-600 group-hover:opacity-100 focus-visible:opacity-100 disabled:opacity-50 dark:hover:text-indigo-400"
+                        className="text-quiet opacity-0 transition hover:text-brand group-hover:opacity-100 focus-visible:opacity-100 disabled:opacity-50"
                       >
                         <CheckCheck size={15} />
                       </button>

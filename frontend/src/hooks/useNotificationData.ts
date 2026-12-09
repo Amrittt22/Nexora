@@ -1,117 +1,112 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import {
-    fetchNotifications,
-    fetchUnreadNotificationCount,
-    markAllNotificationsAsRead,
-    markNotificationAsRead,
-    type Notification,
+  fetchNotifications,
+  fetchUnreadNotificationCount,
+  markAllNotificationsAsRead,
+  markNotificationAsRead,
 } from '../services/notification.service'
+import { getNotificationDataView, NotificationDataController } from './notificationDataController'
 import { useNotificationRealtime } from './useNotificationRealtime'
-export function useNotificationData(enabled: true) {
-    const [notifications, setNotifications] = useState<Notification[]>([])
-    const [unreadCount, setUnreadCount] = useState(0)
-    const [loading, setLoading] = useState(false)
-    const [error, setError] = useState<string | null>(null)
-    const [isMarkingAllRead, setIsMarkingAllRead] = useState(false)
-    const [markingNotificationIds, setMarkingNotificationIds] = useState<string[]>([])
 
-    const refreshNotifications = useCallback(async () => {
-        setLoading(true)
-        setError(null)
-
-        try {
-            const [notificationResponse, count] = await Promise.all([
-                fetchNotifications(),
-                fetchUnreadNotificationCount(),
-            ])
-
-            setNotifications(notificationResponse.notifications)
-            setUnreadCount(count)
-        } catch (err) {
-            setError(
-                err instanceof Error
-                    ? err.message
-                    : 'Failed to load notifications',
-            )
-        } finally {
-            setLoading(false)
-        }
-    }, [])
-
-    const markAsRead = useCallback(async (notificationId: string) => {
-        const notification = notifications.find(
-            (item) => item.id === notificationId,
-        )
-
-        if (!notification || notification.isRead || markingNotificationIds.includes(notificationId)) return
-
-        setMarkingNotificationIds((current) => [...current, notificationId])
-        try {
-            await markNotificationAsRead(notificationId)
-
-            setNotifications((current) =>
-                current.map((item) =>
-                    item.id === notificationId
-                        ? { ...item, isRead: true }
-                        : item,
-                ),
-            )
-
-            setUnreadCount((current) => Math.max(0, current - 1))
-        } catch (err) {
-            setError(
-                err instanceof Error
-                    ? err.message
-                    : 'Failed to mark notification as read',
-            )
-            throw err
-        } finally {
-            setMarkingNotificationIds((current) =>
-                current.filter((id) => id !== notificationId),
-            )
-        }
-    }, [markingNotificationIds, notifications])
-
-    const markAllAsRead = useCallback(async () => {
-        if (isMarkingAllRead) return
-        setIsMarkingAllRead(true)
-        try {
-            await markAllNotificationsAsRead()
-
-            setNotifications((current) =>
-                current.map((item) => ({ ...item, isRead: true })),
-            )
-
-            setUnreadCount(0)
-        } catch (err) {
-            setError(
-                err instanceof Error
-                    ? err.message
-                    : 'Failed to mark all notifications as read',
-            )
-            throw err
-        } finally {
-            setIsMarkingAllRead(false)
-        }
-    }, [isMarkingAllRead])
-    useEffect(() => {
-        if (enabled) {
-            void refreshNotifications()
-        }
-    }, [enabled, refreshNotifications])
-    useNotificationRealtime({
-        enabled,
-        onNotificationChanged: refreshNotifications,
+export function useNotificationData(authLoading: boolean, userId?: string) {
+  const controllerRef = useRef<NotificationDataController | null>(null)
+  if (!controllerRef.current) {
+    controllerRef.current = new NotificationDataController({
+      fetchNotifications: (signal, id) => fetchNotifications(1, 20, signal, id),
+      fetchUnreadCount: (signal, id) => fetchUnreadNotificationCount(signal, id),
     })
-    return {
-        notifications,
-        unreadCount,
-        loading,
-        error,
-        isMarkingAllRead,
-        markingNotificationIds,
-        refreshNotifications,
-        markAsRead,
-        markAllAsRead,
+  }
+  const controller = controllerRef.current
+  const snapshot = useSyncExternalStore(
+    controller.subscribe,
+    controller.getSnapshot,
+    controller.getSnapshot,
+  )
+  const [isMarkingAllRead, setIsMarkingAllRead] = useState(false)
+  const [markingNotificationIds, setMarkingNotificationIds] = useState<string[]>([])
+  const markingIdsRef = useRef(new Set<string>())
+  const markingAllRef = useRef(false)
+  const view = getNotificationDataView(snapshot, authLoading, userId)
+
+  useEffect(() => {
+    controller.setAuthState(authLoading, userId)
+  }, [authLoading, controller, userId])
+
+  useEffect(() => () => controller.dispose(), [controller])
+
+  useEffect(() => {
+    markingIdsRef.current.clear()
+    markingAllRef.current = false
+    setMarkingNotificationIds([])
+    setIsMarkingAllRead(false)
+  }, [controller, snapshot.userId, snapshot.authStatus])
+
+  useNotificationRealtime({
+    enabled: view.isAuthenticated,
+    userId: view.isAuthenticated ? userId : undefined,
+    onNotificationChanged: controller.refresh,
+  })
+
+  const markAsRead = async (notificationId: string) => {
+    const notification = controller.getSnapshot().notifications.find(
+      (item) => item.id === notificationId,
+    )
+    if (!notification || notification.isRead || markingIdsRef.current.has(notificationId)) return
+
+    const operation = controller.createOperation()
+    if (!operation) return
+    markingIdsRef.current.add(notificationId)
+    setMarkingNotificationIds((current) => [...current, notificationId])
+
+    try {
+      await markNotificationAsRead(notificationId, operation.signal, operation.userId)
+      if (!operation.isCurrent()) return
+      controller.markAsRead(notificationId)
+    } catch (error) {
+      if (operation.isCurrent()) {
+        controller.setError(error instanceof Error ? error.message : 'Failed to mark notification as read')
+        throw error
+      }
+    } finally {
+      operation.finish()
+      if (controller.getSnapshot().userId === operation.userId) {
+        markingIdsRef.current.delete(notificationId)
+        setMarkingNotificationIds((current) => current.filter((id) => id !== notificationId))
+      }
     }
+  }
+
+  const markAllAsRead = async () => {
+    if (markingAllRef.current) return
+    const operation = controller.createOperation()
+    if (!operation) return
+    markingAllRef.current = true
+    setIsMarkingAllRead(true)
+
+    try {
+      await markAllNotificationsAsRead(operation.signal, operation.userId)
+      if (operation.isCurrent()) controller.markAllAsRead()
+    } catch (error) {
+      if (operation.isCurrent()) {
+        controller.setError(error instanceof Error ? error.message : 'Failed to mark all notifications as read')
+        throw error
+      }
+    } finally {
+      operation.finish()
+      if (controller.getSnapshot().userId === operation.userId) {
+        markingAllRef.current = false
+        setIsMarkingAllRead(false)
+      }
+    }
+  }
+
+  return {
+    ...snapshot,
+    ...view,
+    refreshNotifications: controller.refresh,
+    markAsRead,
+    markAllAsRead,
+    isMarkingAllRead,
+    markingNotificationIds,
+  }
 }

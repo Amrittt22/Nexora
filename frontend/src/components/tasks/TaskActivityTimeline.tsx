@@ -9,6 +9,7 @@ import {
   Users,
 } from 'lucide-react'
 import type { Label, WorkspaceMember } from '../../app/types'
+import { UserAvatar } from '../ui/EntityIcons'
 import { apiRequest } from '../../lib/api'
 import {
   formatActivityValue,
@@ -61,15 +62,6 @@ function absoluteTime(createdAt: string) {
         dateStyle: 'medium',
         timeStyle: 'short',
       })
-}
-
-function initials(name: string) {
-  return name
-    .split(/[\s@._-]+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase())
-    .join('') || '?'
 }
 
 function ValueBadge({ value, status }: { value: string | null; status?: boolean }) {
@@ -165,12 +157,7 @@ function ActivityItem({
       </div>
       <div className="min-w-0 flex-1">
         <div className="flex items-start gap-2">
-          <span
-            className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-brand text-[9px] font-bold text-white"
-            aria-hidden="true"
-          >
-            {initials(presentation.actorName)}
-          </span>
+          <UserAvatar name={presentation.actorName} size={28} />
           <p className="min-w-0 flex-1 text-xs leading-5">
             <strong>{presentation.actorName}</strong>{' '}
             {presentation.action}

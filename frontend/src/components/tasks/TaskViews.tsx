@@ -8,6 +8,7 @@ import type {
   TaskPriority,
   TaskStatus,
 } from '../../app/types'
+import { UserAvatar } from '../ui/EntityIcons'
 
 export function LabelBadges({ labels, compact = false }: { labels: Label[]; compact?: boolean }) {
   if (!labels.length) return null
@@ -49,24 +50,13 @@ export function AssigneeAvatars({
       {visibleAssignees.map((assignee) => {
         const name = assignee.displayName?.trim() || assignee.email
 
-        const initials = name
-          .split(/[\s@._-]+/)
-          .filter(Boolean)
-          .slice(0, 2)
-          .map((part) => part[0]?.toUpperCase())
-          .join('')
-
         return (
-          <span
+          <UserAvatar
             key={assignee.id}
-            aria-hidden="true"
-            title={name}
-            className={`grid shrink-0 place-items-center rounded-full border-2 border-panel bg-brand font-bold text-white ${
-              compact ? 'h-4 w-4 text-[7px]' : 'h-6 w-6 text-[9px]'
-            }`}
-          >
-            {initials || '?'}
-          </span>
+            name={name}
+            size={compact ? 16 : 24}
+            className="border-2 border-panel"
+          />
         )
       })}
 
@@ -255,7 +245,7 @@ export function TaskCalendar({ tasks, loading, hasProject, error, onRetry, onEdi
               const dayTasks = tasks.filter((task) => task.dueDate && sameDay(new Date(task.dueDate), date))
 
               return (
-                <div key={day} role="group" aria-label={fullDate} className="min-h-28 border-b border-r border-line p-2">
+                <div key={day} role="group" aria-label={fullDate} aria-current={sameDay(date, new Date()) ? 'date' : undefined} className={`calendar-day min-h-28 border-b border-r border-line p-2 ${sameDay(date, new Date()) ? 'calendar-today' : ''}`}>
                   <time className="text-[10px] text-quiet" dateTime={isoDate}>{day}</time>
                   <div className="mt-1.5 space-y-1">
                     {dayTasks.slice(0, 3).map((task) => (
@@ -283,7 +273,7 @@ export function TaskCalendar({ tasks, loading, hasProject, error, onRetry, onEdi
 
 export function TaskFilterBar({ search, status, priority, dueDate, onSearch, onStatus, onPriority, onDueDate, onClear }: { search: string; status: TaskStatus | 'ALL'; priority: TaskPriority | 'ALL'; dueDate: DueDateFilter; onSearch: (value: string) => void; onStatus: (value: TaskStatus | 'ALL') => void; onPriority: (value: TaskPriority | 'ALL') => void; onDueDate: (value: DueDateFilter) => void; onClear: () => void }) {
   const active = Boolean(search) || status !== 'ALL' || priority !== 'ALL' || dueDate !== 'ALL'
-  return <div className="mt-5 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-panel p-3"><label className="flex h-9 min-w-[180px] flex-1 items-center gap-2 rounded-md border border-line bg-canvas px-2.5 text-quiet"><Search size={15} aria-hidden="true" /><span className="sr-only">Search tasks</span><input value={search} onChange={(event) => onSearch(event.target.value)} placeholder="Search tasks..." className="min-w-0 flex-1 bg-transparent text-xs text-ink outline-none" /></label><select aria-label="Filter by status" value={status} onChange={(event) => onStatus(event.target.value as TaskStatus | 'ALL')} className="h-9 rounded-md border border-line bg-canvas px-2 text-xs"><option value="ALL">All statuses</option><option value="TODO">Todo</option><option value="IN_PROGRESS">In progress</option><option value="DONE">Done</option></select><select aria-label="Filter by priority" value={priority} onChange={(event) => onPriority(event.target.value as TaskPriority | 'ALL')} className="h-9 rounded-md border border-line bg-canvas px-2 text-xs"><option value="ALL">All priorities</option><option value="LOW">Low priority</option><option value="MEDIUM">Medium priority</option><option value="HIGH">High priority</option></select><select aria-label="Filter by due date" value={dueDate} onChange={(event) => onDueDate(event.target.value as DueDateFilter)} className="h-9 rounded-md border border-line bg-canvas px-2 text-xs"><option value="ALL">Any due date</option><option value="WITH_DUE_DATE">Has due date</option><option value="WITHOUT_DUE_DATE">No due date</option></select>{active && <button onClick={onClear} className="flex h-9 items-center gap-1 px-2 text-xs text-quiet"><X size={14} />Clear</button>}</div>
+  return <div className="task-filter-bar mt-5 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-panel p-3"><label className="flex h-9 min-w-[180px] flex-1 items-center gap-2 rounded-md border border-line bg-canvas px-2.5 text-quiet"><Search size={15} aria-hidden="true" /><span className="sr-only">Search tasks</span><input value={search} onChange={(event) => onSearch(event.target.value)} placeholder="Search tasks..." className="min-w-0 flex-1 bg-transparent text-xs text-ink outline-none" /></label><select aria-label="Filter by status" value={status} onChange={(event) => onStatus(event.target.value as TaskStatus | 'ALL')} className="h-9 rounded-md border border-line bg-canvas px-2 text-xs"><option value="ALL">All statuses</option><option value="TODO">Todo</option><option value="IN_PROGRESS">In progress</option><option value="DONE">Done</option></select><select aria-label="Filter by priority" value={priority} onChange={(event) => onPriority(event.target.value as TaskPriority | 'ALL')} className="h-9 rounded-md border border-line bg-canvas px-2 text-xs"><option value="ALL">All priorities</option><option value="LOW">Low priority</option><option value="MEDIUM">Medium priority</option><option value="HIGH">High priority</option></select><select aria-label="Filter by due date" value={dueDate} onChange={(event) => onDueDate(event.target.value as DueDateFilter)} className="h-9 rounded-md border border-line bg-canvas px-2 text-xs"><option value="ALL">Any due date</option><option value="WITH_DUE_DATE">Has due date</option><option value="WITHOUT_DUE_DATE">No due date</option></select>{active && <button onClick={onClear} className="flex h-9 items-center gap-1 px-2 text-xs text-quiet"><X size={14} />Clear</button>}</div>
 }
 
 function EmptyState({ icon, title, text }: { icon: ReactNode; title: string; text: string }) {

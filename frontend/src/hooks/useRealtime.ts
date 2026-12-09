@@ -7,8 +7,14 @@ import {
   leaveWorkspace,
 } from '../services/realtime.service'
 
-export function useRealtime(workspaceId: string | null | undefined) {
+export function useRealtime(
+  workspaceId: string | null | undefined,
+  enabled = true,
+  userId?: string,
+) {
   useEffect(() => {
+    if (!enabled) return
+
     let mounted = true
     let joinedWorkspaceId: string | null = null
 
@@ -20,7 +26,7 @@ export function useRealtime(workspaceId: string | null | undefined) {
 
         if (!mounted || !session?.access_token) return
 
-        await connectRealtime()
+        await connectRealtime(userId)
 
         if (!mounted) return
 
@@ -59,5 +65,5 @@ export function useRealtime(workspaceId: string | null | undefined) {
         leaveWorkspace(joinedWorkspaceId)
       }
     }
-  }, [workspaceId])
+  }, [enabled, userId, workspaceId])
 }

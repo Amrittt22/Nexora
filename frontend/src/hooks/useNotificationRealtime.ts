@@ -9,11 +9,13 @@ interface NotificationChangedPayload {
 
 interface UseNotificationRealtimeOptions {
   enabled: boolean
+  userId?: string
   onNotificationChanged: () => void
 }
 
 export function useNotificationRealtime({
   enabled,
+  userId,
   onNotificationChanged,
 }: UseNotificationRealtimeOptions) {
   const callbackRef = useRef(onNotificationChanged)
@@ -42,7 +44,7 @@ export function useNotificationRealtime({
 
     const attachListener = async () => {
       try {
-        const socket = await connectRealtime()
+        const socket = await connectRealtime(userId)
 
         if (!mounted) return
 
@@ -81,5 +83,5 @@ export function useNotificationRealtime({
 
       attachedSocket?.off('connect', handleReconnect)
     }
-  }, [enabled])
+  }, [enabled, userId])
 }

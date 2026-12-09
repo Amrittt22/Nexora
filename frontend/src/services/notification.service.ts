@@ -1,5 +1,7 @@
 
 import { supabase } from '../lib/supabase'
+import { getNotificationAccessToken } from './notificationSession'
+import { authenticatedNotificationRequest } from './notificationHttp'
 
 export type NotificationType =
   | 'TASK_ASSIGNED'
@@ -49,6 +51,7 @@ type ApiMessageResponse = {
 async function notificationRequest<T>(
   endpoint: string,
   options: RequestInit = {},
+  expectedUserId?: string,
 ): Promise<T> {
   const apiUrl = import.meta.env.VITE_API_URL
 
@@ -56,28 +59,19 @@ async function notificationRequest<T>(
     throw new Error('VITE_API_URL is missing from frontend/.env')
   }
 
-  const { data, error } = await supabase.auth.getSession()
-
-  if (error) {
-    throw error
+  if (options.signal?.aborted) {
+    throw new DOMException('The request was cancelled', 'AbortError')
   }
 
-  const accessToken = data.session?.access_token
+  const accessToken = await getNotificationAccessToken(supabase.auth, expectedUserId)
 
-  if (!accessToken) {
-    throw new Error('You must be signed in to access notifications')
+  if (options.signal?.aborted) {
+    throw new DOMException('The request was cancelled', 'AbortError')
   }
 
   const response = await fetch(
     `${apiUrl}/api/v1/notifications${endpoint}`,
-    {
-      ...options,
-      headers: {
-        ...(options.body ? { 'Content-Type': 'application/json' } : {}),
-        ...options.headers,
-        Authorization: `Bearer ${accessToken}`,
-      },
-    },
+    authenticatedNotificationRequest(options, accessToken),
   )
 
   const result = await response.json()
@@ -96,15 +90,24 @@ async function notificationRequest<T>(
 export async function fetchNotifications(
   page = 1,
   limit = 20,
+  signal?: AbortSignal,
+  expectedUserId?: string,
 ): Promise<NotificationResponse> {
   return notificationRequest<NotificationResponse>(
     `?page=${page}&limit=${limit}`,
+    { signal },
+    expectedUserId,
   )
 }
 
-export async function fetchUnreadNotificationCount(): Promise<number> {
+export async function fetchUnreadNotificationCount(
+  signal?: AbortSignal,
+  expectedUserId?: string,
+): Promise<number> {
   const result = await notificationRequest<UnreadCountResponse>(
     '/unread-count',
+    { signal },
+    expectedUserId,
   )
 
   return result.count
@@ -112,17 +115,24 @@ export async function fetchUnreadNotificationCount(): Promise<number> {
 
 export async function markNotificationAsRead(
   notificationId: string,
+  signal?: AbortSignal,
+  expectedUserId?: string,
 ): Promise<void> {
   await notificationRequest<ApiMessageResponse>(
     `/${encodeURIComponent(notificationId)}/read`,
-    { method: 'PATCH' },
+    { method: 'PATCH', signal },
+    expectedUserId,
   )
 }
 
-export async function markAllNotificationsAsRead(): Promise<number> {
+export async function markAllNotificationsAsRead(
+  signal?: AbortSignal,
+  expectedUserId?: string,
+): Promise<number> {
   const result = await notificationRequest<ApiMessageResponse>(
     '/read-all',
-    { method: 'PATCH' },
+    { method: 'PATCH', signal },
+    expectedUserId,
   )
 
   return result.count ?? 0

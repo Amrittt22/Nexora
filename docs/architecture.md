@@ -35,7 +35,7 @@ components/             Shared layout, dialogs, task, notification and workspace
   modals/               Task modal composition
   notifications/        Notification dropdown
   tasks/                Task views, form pickers, pagination, comments and activity
-  ui/                   Shared modal primitive
+  ui/                   Shared brand mark, entity icons/avatar, and modal primitive
   workspaces/           Workspace and invitation dialogs, member panel
 features/               Feature pages and feature-specific components
   auth/                 Auth context, sign-in/up and password reset pages
@@ -45,7 +45,7 @@ features/               Feature pages and feature-specific components
   settings/              Settings page
   sprints/               Sprint page, form/detail components and utilities
   timeline/              Project timeline, primitives and date/grouping utilities
-hooks/                  Data, editor-state, theme and real-time hooks
+hooks/                  Data, editor-state, and real-time hooks
 lib/                    API and Supabase clients
 services/               REST and Socket.IO communication
 types/                   Shared type directory
@@ -63,6 +63,9 @@ Notable extracted components and utilities currently present include:
 - `features/timeline/TimelinePrimitives.tsx` and `timelineUtils.ts` for timeline UI elements and date/layout helpers.
 - `features/dashboard/OverviewPage.tsx` and `features/settings/SettingsPage.tsx` for overview and settings pages.
 - `hooks/useTaskEditorState.ts` for task editor state.
+- `components/brand/BrandMark.tsx` for the shared Nexora brand asset and `components/ui/EntityIcons.tsx` for workspace, project, and user avatar marks.
+- `components/layout/Sidebar.tsx` implements the unified workspace trigger and workspace menu. The menu supports Arrow Up/Down, Home/End, Escape, outside-click dismissal, and visible keyboard focus. The sidebar account menu and `components/layout/AppHeader.tsx` profile menu use native details/summary controls with Escape and outside-click dismissal.
+- Shared identity components are used across the sidebar, landing page, authentication screen, dashboard, task activity/views, and workspace member list. User avatar rendering is used in the sidebar/header, dashboard task activity, task views, and workspace member panel. Avatar URLs supplied by available user metadata are rendered when present; otherwise the avatar uses neutral initials. Profile picture upload and persistence are not implemented. The Prisma `User` model has no avatar URL field; Supabase Storage integration is planned.
 
 The `features/projects/`, `features/tasks/`, and `features/issues/` directories exist, but currently contain placeholders rather than standalone feature implementations. The issue feature is planned.
 
@@ -194,7 +197,7 @@ Task and comment payloads contain change notices, not authoritative record data.
 
 **Event invariant:** GET requests must not emit lifecycle events. Sprint detail GET is read-only; sprint lifecycle and task-assignment events are emitted only by their corresponding mutation routes. Starting a sprint emits one `started` event from the start mutation.
 
-Reconnect handlers rejoin rooms and refresh relevant task, project, sprint, notification, and presence data. There is no event history cursor or missed-event replay protocol; synchronization uses fresh API reads/snapshots after reconnection. Simultaneous-edit conflict handling is not implemented and remains a reliability/testing item.
+Reconnect handlers rejoin rooms and refresh relevant task, project, sprint, notification, and presence data. There is no event history cursor or missed-event replay protocol; synchronization uses fresh API reads/snapshots after reconnection. Task edit conflict handling is implemented with optimistic concurrency control (OCC): task mutations perform atomic version checks and stale writes return `409 Conflict` with `TASK_VERSION_CONFLICT`. The frontend preserves the unsaved draft and offers copy-draft or explicit load-latest actions. Broader multi-user browser verification remains pending.
 
 ## 5. Database architecture
 
@@ -232,6 +235,7 @@ Optional relations use `o|` at the optional end (for example, a task may have no
 ## 6. Authentication and authorization
 
 - The frontend Supabase client manages sign-up, sign-in, sessions, sign-out and password recovery. Requests obtain the current access token and send it as `Authorization: Bearer ...`.
+- `features/auth/AuthContext.tsx` keeps authentication in a loading state until Supabase emits its initial auth state. Notification loading waits for that state and a user ID; `hooks/notificationDataController.ts` scopes requests to the active user, deduplicates refreshes, and cancels stale requests on logout or account change. `services/notificationSession.ts` retrieves the latest session token and refreshes it when missing or near expiry before notification REST calls. Notification realtime subscriptions start only for an authenticated user.
 - Express `requireAuth` parses the Bearer token and verifies it through Supabase `auth.getUser()`. The verified user is attached to the request context.
 - Workspace-scoped services and route authorization check membership and role on the backend. Workspace roles are OWNER, ADMIN and MEMBER; permissions depend on the operation.
 - Socket.IO uses the same Supabase token verification model. Workspace room joining independently verifies a matching workspace membership before admitting the socket.
@@ -255,7 +259,9 @@ Integration setup requires `backend/.env.test` with `TEST_DATABASE_URL`. The gua
 
 **Project deletion verification recorded December 8, 2026:** backend full suite, 98 tests across 12 files, passed; focused project deletion and realtime checks, 18 tests, passed; backend and frontend production builds passed; local database integrity checks passed. Manual project deletion was performed successfully. This verification is feature-specific, not a claim that every feature has full end-to-end coverage.
 
-The frontend has `frontend/vitest.config.ts` and `features/timeline/taskGrouping.test.ts`, but its package manifest declares neither a test script nor a Vitest dependency. `npm run build` is the available frontend build command. No Playwright or Cypress browser end-to-end suite is configured, so authenticated multi-user deletion and live cross-client browser scenarios remain unverified. Manual responsive, theme, accessibility and regression checks are listed in [`phase-3-manual-regression.md`](phase-3-manual-regression.md).
+The frontend `npm test` script uses Node's built-in test runner with `--experimental-strip-types` to run three `.mjs` files: `src/hooks/notificationDataController.test.mjs`, `src/services/notificationSession.test.mjs`, and `src/services/notificationHttp.test.mjs`. They cover delayed auth readiness, session restoration, unauthenticated state, logout/account-switch cancellation, request deduplication, token refresh, and retryable network errors. The latest run passed 15 tests. `frontend/vitest.config.ts` and `src/features/timeline/taskGrouping.test.ts` also exist, but Vitest is not a frontend dependency and the configured `npm test` command does not run that TypeScript test.
+
+**Frontend verification recorded December 10, 2026:** `npm run build` passed, including TypeScript compilation; `npm test` passed (15 tests); and `git diff --check` passed. Production landing renders were inspected at desktop and narrow mobile widths. Authenticated dropdown interactions were not verified in a live signed-in browser session. Vite reported a chunk-size warning. There is no configured Playwright/Cypress browser E2E suite, so these checks do not establish full browser or authenticated multi-user coverage. The authenticated app currently forces the Night theme in `frontend/src/main.tsx`; responsive, accessibility and feature checks are listed in [`phase-3-manual-regression.md`](phase-3-manual-regression.md).
 
 ## 8. Environment and startup
 

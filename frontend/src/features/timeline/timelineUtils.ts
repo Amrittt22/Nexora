@@ -29,9 +29,9 @@ export const dateKey = (date: Date) =>
   `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`
 
 export const sprintStatusStyles: Record<SprintStatus, string> = {
-  PLANNED: 'bg-slate-400/20 text-slate-600 dark:text-slate-300',
-  ACTIVE: 'bg-violet-500/15 text-violet-600 dark:text-violet-300',
-  COMPLETED: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300',
+  PLANNED: 'bg-slate-700/40 text-slate-300',
+  ACTIVE: 'bg-lime-900/40 text-lime-300',
+  COMPLETED: 'bg-emerald-900/40 text-emerald-300',
 }
 
 export const taskStatusStyles: Record<TaskStatus, string> = {

@@ -57,6 +57,16 @@ Nexora is a full-stack collaboration and project management platform for softwar
 - REST APIs and PostgreSQL remain the source of truth; realtime events prompt clients to refresh or reconcile local state.
 - OCC prevents stale writes; Socket.IO distributes change notifications.
 
+### Frontend UI polish — completed
+
+- Updated Nexora geometric brand mark used across the sidebar, landing page, and authentication screens.
+- Replaced the native workspace selector with one clickable switcher button and an accessible menu supporting Arrow Up/Down, Home/End, Escape, outside-click dismissal, and visible keyboard focus.
+- Added consistent outside-click and Escape dismissal to the sidebar account and header profile dropdowns.
+- Added shared workspace, project, and user avatar components. Avatar images render from available URLs; neutral initials are used when no image URL exists.
+- Integrated shared identity components across the sidebar, landing page, authentication screen, dashboard, task activity, and workspace member list.
+
+**Verification recorded December 10, 2026:** `npm run build` in `frontend` passed, including TypeScript compilation; `npm test` passed (15 tests); and `git diff --check` passed. Production landing renders were inspected at desktop and narrow mobile widths. Authenticated dropdown interactions were not verified in a live signed-in browser session. Vite reported a chunk-size warning. These checks do not represent full browser testing.
+
 ### Reliability and architecture
 
 - Centralized error handling, standardized API responses, and reusable Zod validation.
@@ -120,6 +130,7 @@ Destructive integration tests must use the guarded local PostgreSQL database `de
 
 ### Stage 4 — UI polish
 
+- **Profile Picture Management — planned next frontend feature, before Nexora Chat frontend development.** Integrate Supabase Storage; support upload, replacement, and removal; persist the avatar URL on the user profile (the current Prisma `User` model has no avatar field, so profile persistence must be implemented); validate file type and size; restrict uploads to the authenticated user's own picture; synchronize avatar changes throughout the app without logout; handle loading, upload failure, and image-loading fallback states; reuse the shared Avatar component. No upload capability is currently implemented.
 - Landing page redesign and a consistent design system.
 - Dashboard, workspace, and project screens.
 - Task, sprint, and issue screens.

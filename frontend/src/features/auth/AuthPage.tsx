@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { requestPasswordReset, signIn, signUp } from '../../services/auth.service'
+import { BrandMark } from '../../components/brand/BrandMark'
 
 export default function AuthPage({ initialMode = 'login' }: { initialMode?: 'login' | 'signup' }) {
   const [isSignUp, setIsSignUp] = useState(initialMode === 'signup')
@@ -42,7 +43,7 @@ export default function AuthPage({ initialMode = 'login' }: { initialMode?: 'log
 
   return <main className="auth-page flex min-h-screen items-center justify-center px-4 py-10">
     <section className="auth-card w-full max-w-md rounded-2xl border p-8 shadow-xl">
-      <a href="/" className="mb-8 flex items-center gap-3 text-ink no-underline"><span className="brand-mark grid h-10 w-10 place-items-center rounded-xl font-display text-xl font-extrabold text-white">N</span><div><p className="font-display text-lg font-bold">Nexora</p><p className="text-xs text-quiet">One workspace for your team.</p></div></a>
+      <a href="/" className="mb-8 flex items-center gap-3 text-ink no-underline"><BrandMark size={40}/><div><p className="font-display text-lg font-bold">Nexora</p><p className="text-xs text-quiet">One workspace for your team.</p></div></a>
       <h1 className="font-display text-2xl font-bold">{isResetRequest ? 'Reset your password' : isSignUp ? 'Create your account' : 'Welcome back'}</h1>
       <p className="mt-2 text-sm text-quiet">{isResetRequest ? 'Enter your email and we will send you a secure reset link.' : isSignUp ? 'Create an account to bring your team’s work together.' : 'Sign in to continue to your Nexora workspace.'}</p>
       <form className="mt-6 space-y-4" onSubmit={handleSubmit}>

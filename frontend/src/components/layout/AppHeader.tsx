@@ -1,13 +1,15 @@
-import type { RefObject } from 'react'
-import { Bell, ChevronDown, LogOut, Moon, Sun, Users } from 'lucide-react'
+import { useEffect, useRef, type RefObject } from 'react'
+import { Bell, ChevronDown, LogOut, Search, Users } from 'lucide-react'
 import type { User } from '@supabase/supabase-js'
 import type { Notification } from '../../services/notification.service'
+import type { TaskAssignee } from '../../app/types'
 import NotificationDropdown from '../notifications/NotificationDropdown'
+import { UserAvatar } from '../ui/EntityIcons'
+import { useDismissibleDetails } from '../../hooks/useDismissibleDetails'
 
 type AppHeaderProps = {
   title: string
   user: User
-  dark: boolean
   canInviteMembers: boolean
   hasActiveWorkspace: boolean
   notificationsOpen: boolean
@@ -16,6 +18,8 @@ type AppHeaderProps = {
   unreadCount: number
   loadingNotifications: boolean
   notificationsError: string | null
+  notificationsAuthLoading: boolean
+  notificationsAuthenticated: boolean
   isMarkingAllRead: boolean
   markingNotificationIds: string[]
   onOpenInvitesModal: () => void
@@ -26,14 +30,15 @@ type AppHeaderProps = {
   onRetryNotifications: () => void
   onNotificationClick: (notification: Notification) => Promise<void>
   onCloseNotifications: () => void
-  onToggleTheme: () => void
+  searchValue: string
+  onSearch: (value: string) => void
+  onlineMembers: TaskAssignee[]
   onSignOut: () => void
 }
 
 export function AppHeader({
   title,
   user,
-  dark,
   canInviteMembers,
   hasActiveWorkspace,
   notificationsOpen,
@@ -42,6 +47,8 @@ export function AppHeader({
   unreadCount,
   loadingNotifications,
   notificationsError,
+  notificationsAuthLoading,
+  notificationsAuthenticated,
   isMarkingAllRead,
   markingNotificationIds,
   onOpenInvitesModal,
@@ -52,17 +59,25 @@ export function AppHeader({
   onRetryNotifications,
   onNotificationClick,
   onCloseNotifications,
-  onToggleTheme,
+  searchValue,
+  onSearch,
+  onlineMembers,
   onSignOut,
 }: AppHeaderProps) {
   const displayName = String(user.user_metadata?.full_name || user.email || 'Account')
-  const avatarInitials = String(user.user_metadata?.full_name || user.email || 'N')
-    .split(/[\s@._-]+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0])
-    .join('')
-    .toUpperCase()
+  const profileMenuRef = useDismissibleDetails()
+  const notificationContainerRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!notificationsOpen) return
+    const handlePointerDown = (event: PointerEvent) => {
+      if (event.target instanceof Node && !notificationContainerRef.current?.contains(event.target)) {
+        onCloseNotifications()
+      }
+    }
+    document.addEventListener('pointerdown', handlePointerDown)
+    return () => document.removeEventListener('pointerdown', handlePointerDown)
+  }, [notificationsOpen, onCloseNotifications])
 
   return (
     <header className="app-header flex min-h-[76px] items-center justify-between border-b border-line bg-panel px-6 max-[680px]:px-4">
@@ -70,16 +85,25 @@ export function AppHeader({
         <p className="text-[10px] font-semibold uppercase tracking-[.12em] text-quiet">
           Workspace
         </p>
-        <h1 className="font-display text-xl font-bold">{title}</h1>
+        <h1 className="font-display text-lg font-semibold">{title}</h1>
       </div>
 
       <div className="flex items-center gap-3">
+        <label className="app-header-search hidden lg:flex" aria-label="Search tasks">
+          <Search size={15} aria-hidden="true" />
+          <input value={searchValue} onChange={(event) => onSearch(event.target.value)} placeholder="Search tasks" />
+        </label>
+        {onlineMembers.length > 0 && <div className="header-presence hidden xl:flex" aria-label={`${onlineMembers.length} team members online`}>
+          <div className="header-avatars">{onlineMembers.map((member) => <UserAvatar key={member.id} name={member.displayName || member.email} size={23} title={member.displayName || member.email}/>)}</div>
+          <small>{onlineMembers.length} online</small>
+        </div>}
         {canInviteMembers && hasActiveWorkspace && (
           <>
             <button
               type="button"
               onClick={onOpenInvitesModal}
-              className="hidden items-center gap-1.5 rounded-md border border-line px-3 py-2 text-xs font-semibold text-quiet hover:bg-black/[.04] sm:flex dark:hover:bg-white/[.05]"
+              aria-label="Manage invitations"
+              className="invite-action-button hidden items-center gap-1.5 rounded-md border border-line px-3 py-2 text-xs font-semibold text-quiet hover:bg-black/[.04] sm:flex dark:hover:bg-white/[.05]"
             >
               <Users size={15} />
               Manage invitations
@@ -87,7 +111,8 @@ export function AppHeader({
             <button
               type="button"
               onClick={onOpenInviteModal}
-              className="hidden items-center gap-1.5 rounded-md border border-line px-3 py-2 text-xs font-semibold text-quiet hover:bg-black/[.04] sm:flex dark:hover:bg-white/[.05]"
+              aria-label="Invite member"
+              className="invite-action-button hidden items-center gap-1.5 rounded-md border border-line px-3 py-2 text-xs font-semibold text-quiet hover:bg-black/[.04] sm:flex dark:hover:bg-white/[.05]"
             >
               <Users size={15} />
               Invite member
@@ -95,7 +120,7 @@ export function AppHeader({
           </>
         )}
 
-        <div className="relative">
+        <div ref={notificationContainerRef} className="relative">
           <button
             ref={notificationButtonRef}
             type="button"
@@ -107,7 +132,7 @@ export function AppHeader({
             }
             aria-expanded={notificationsOpen}
             aria-controls="notifications-panel"
-            className="relative rounded-lg p-2 text-quiet transition hover:bg-black/[.05] dark:hover:bg-white/[.05]"
+              className="relative rounded-lg p-2 text-quiet transition hover:bg-white/[.05]"
           >
             <Bell size={19} />
 
@@ -131,6 +156,8 @@ export function AppHeader({
               unreadCount={unreadCount}
               loading={loadingNotifications}
               error={notificationsError}
+              authLoading={notificationsAuthLoading}
+              isAuthenticated={notificationsAuthenticated}
               isMarkingAllRead={isMarkingAllRead}
               markingNotificationIds={markingNotificationIds}
               anchorRef={notificationButtonRef}
@@ -143,21 +170,13 @@ export function AppHeader({
           )}
         </div>
 
-        <button
-          type="button"
-          onClick={onToggleTheme}
-          className="shell-icon-button"
-          aria-label={`Switch to ${dark ? 'light' : 'night'} mode`}
-          title={`${dark ? 'Light' : 'Night'} mode`}
-        >
-          {dark ? <Sun size={17} /> : <Moon size={17} />}
-        </button>
-
-        <details className="profile-menu">
+        <details ref={profileMenuRef} className="profile-menu">
           <summary aria-label="Account menu">
-            <span className="profile-avatar" aria-hidden="true">
-              {avatarInitials}
-            </span>
+            <UserAvatar
+              name={displayName}
+              imageUrl={String(user.user_metadata?.avatar_url || user.user_metadata?.picture || '') || null}
+              size={29}
+            />
             <span className="profile-label">{displayName}</span>
             <ChevronDown size={13} aria-hidden="true" />
           </summary>

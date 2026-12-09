@@ -80,6 +80,7 @@ type NexoraSocket = Socket<
 
 let socket: NexoraSocket | null = null
 let connectionPromise: Promise<NexoraSocket> | null = null
+let socketUserId: string | null = null
 
 const joinedWorkspaceIds = new Set<string>()
 
@@ -88,7 +89,7 @@ const API_URL = import.meta.env.VITE_API_URL
   ?.replace(/\/api\/v1\/?$/, '')
   .replace(/\/$/, '')
 
-export async function connectRealtime(): Promise<NexoraSocket> {
+export async function connectRealtime(expectedUserId?: string): Promise<NexoraSocket> {
   if (!API_URL) {
     throw new Error('VITE_API_URL is not configured')
   }
@@ -102,6 +103,19 @@ export async function connectRealtime(): Promise<NexoraSocket> {
     throw new Error(
       'You must be logged in to connect to Nexora realtime',
     )
+  }
+
+  if (expectedUserId && expectedUserId !== session.user.id) {
+    throw new DOMException('The signed-in account changed', 'AbortError')
+  }
+
+  if (socket && socketUserId !== session.user.id) {
+    const accountSocket = socket
+    connectionPromise = null
+    accountSocket.disconnect()
+    socket = accountSocket
+    socketUserId = session.user.id
+    accountSocket.connect()
   }
 
   if (socket?.connected) {
@@ -135,6 +149,7 @@ export async function connectRealtime(): Promise<NexoraSocket> {
   })
 
   socket = newSocket
+  socketUserId = session.user.id
 
   newSocket.on('connect', () => {
     console.log('Nexora realtime connected:', newSocket.id)
@@ -163,7 +178,7 @@ export async function connectRealtime(): Promise<NexoraSocket> {
     console.error('Nexora realtime error:', message)
   })
 
-  connectionPromise = new Promise<NexoraSocket>(
+  const pendingConnection = new Promise<NexoraSocket>(
     (resolve, reject) => {
       const handleConnect = () => {
         cleanup()
@@ -176,24 +191,34 @@ export async function connectRealtime(): Promise<NexoraSocket> {
 
         if (socket === newSocket) {
           socket = null
+          socketUserId = null
         }
 
         reject(error)
       }
 
+      const handleDisconnect = (reason: string) => {
+        handleError(new Error(`Realtime connection closed before connecting: ${reason}`))
+      }
+
       const cleanup = () => {
         newSocket.off('connect', handleConnect)
         newSocket.off('connect_error', handleError)
+        newSocket.off('disconnect', handleDisconnect)
       }
 
       newSocket.once('connect', handleConnect)
       newSocket.once('connect_error', handleError)
+      newSocket.once('disconnect', handleDisconnect)
     },
-  ).finally(() => {
-    connectionPromise = null
-  })
+  )
+  connectionPromise = pendingConnection
+  void pendingConnection.then(
+    () => { if (connectionPromise === pendingConnection) connectionPromise = null },
+    () => { if (connectionPromise === pendingConnection) connectionPromise = null },
+  )
 
-  return connectionPromise
+  return pendingConnection
 }
 
 export function getRealtimeSocket(): NexoraSocket | null {
@@ -236,6 +261,7 @@ export function disconnectRealtime(): void {
   socket?.disconnect()
 
   socket = null
+  socketUserId = null
   connectionPromise = null
 
   joinedWorkspaceIds.clear()

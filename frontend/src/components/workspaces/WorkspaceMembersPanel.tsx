@@ -9,6 +9,7 @@ import type {
   WorkspaceMember,
   WorkspaceRole,
 } from '../../app/types'
+import { UserAvatar } from '../ui/EntityIcons'
 
 type Props = {
   workspaceName?: string
@@ -20,6 +21,9 @@ type Props = {
   error: string | null
   updating: boolean
   onRetry: () => void
+  canManageInvites: boolean
+  onOpenInvite: () => void
+  onOpenInvites: () => void
 
   onRoleChange: (
     userId: string,
@@ -39,6 +43,9 @@ export default function WorkspaceMembersPanel({
   error,
   updating,
   onRetry,
+  canManageInvites,
+  onOpenInvite,
+  onOpenInvites,
   onRoleChange,
   onRemove,
 }: Props) {
@@ -64,6 +71,7 @@ export default function WorkspaceMembersPanel({
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
+          {canManageInvites && <div className="members-invite-actions"><button type="button" onClick={onOpenInvites}>Manage invitations</button><button type="button" onClick={onOpenInvite}>Invite member</button></div>}
           <div className="flex items-center gap-2 rounded-lg border border-line bg-panel px-3 py-2 text-xs text-quiet">
             <Users size={15} aria-hidden="true" />
 
@@ -131,11 +139,8 @@ export default function WorkspaceMembersPanel({
                   className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
                 >
                   <div className="flex min-w-0 items-center gap-3">
-                    <div className="relative grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brand-soft text-sm font-bold text-brand">
-                      {(member.displayName || member.email)
-                        .slice(0, 1)
-                        .toUpperCase()}
-
+                    <div className="relative h-10 w-10 shrink-0">
+                      <UserAvatar name={displayName} size={40} />
                       <span
                         className={`absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-panel ${
                           isOnline

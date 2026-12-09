@@ -309,7 +309,7 @@ export default function ProjectTimeline({
         <Legend color="bg-slate-400" label="Todo" />
         <Legend color="bg-amber-400" label="In progress" />
         <Legend color="bg-emerald-500" label="Done" />
-        <Legend color="bg-violet-500" label="Active sprint" />
+        <Legend color="bg-lime-400" label="Active sprint" />
       </div>
 
       {/* Timeline */}
@@ -415,7 +415,7 @@ export default function ProjectTimeline({
                             sprint.status === 'COMPLETED'
                               ? 'bg-emerald-500/20'
                               : sprint.status === 'ACTIVE'
-                                ? 'bg-violet-500/20'
+                                ? 'bg-lime-500/20'
                                 : 'bg-slate-400/20'
                           }`}
                         >
@@ -424,7 +424,7 @@ export default function ProjectTimeline({
                               sprint.status === 'COMPLETED'
                                 ? 'bg-emerald-500'
                                 : sprint.status === 'ACTIVE'
-                                  ? 'bg-violet-500'
+                                  ? 'bg-lime-400'
                                   : 'bg-slate-500'
                             }`}
                             style={{ width: `${progress}%` }}

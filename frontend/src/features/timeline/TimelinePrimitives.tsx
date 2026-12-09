@@ -52,10 +52,10 @@ export function TodayLine({
 }) {
   return (
     <div
-      className="pointer-events-none absolute inset-y-0 z-[4] border-l-2 border-rose-500"
+      className="pointer-events-none absolute inset-y-0 z-[4] border-l-2 border-brand"
       style={{ left: `${((position + 0.5) / total) * 100}%` }}
     >
-      <span className="absolute left-1 top-1 whitespace-nowrap rounded bg-rose-500 px-1.5 py-0.5 text-[8px] font-bold text-white">
+      <span className="absolute left-1 top-1 whitespace-nowrap rounded bg-brand px-1.5 py-0.5 text-[8px] font-bold text-black">
         Today
       </span>
     </div>

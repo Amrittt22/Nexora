@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Activity,
   CalendarDays,
+  Check,
   Flag,
   FolderKanban,
   LayoutGrid,
@@ -55,12 +56,12 @@ import SprintPage from '../features/sprints/SprintPage'
 import { useNotificationData } from '../hooks/useNotificationData'
 import type { Notification } from '../services/notification.service'
 import LandingPage from '../features/landing/LandingPage'
-import { useTheme } from '../hooks/useTheme'
 import ProjectTimeline from '../features/timeline/ProjectTimeline'
 import { deleteProject } from '../services/project.service'
 
 const tabs = [
   { label: 'Overview', icon: LayoutGrid },
+  { label: 'My Tasks', icon: Check },
   { label: 'List', icon: List },
   { label: 'Board', icon: FolderKanban },
   { label: 'Calendar', icon: CalendarDays },
@@ -70,14 +71,16 @@ const tabs = [
   { label: 'Settings', icon: Settings2 },
 ]
 
+const viewTabs = tabs.filter(({ label }) => ['List', 'Board', 'Calendar'].includes(label))
+
 export default function App() {
   const { user, isLoading: isLoadingAuth } = useAuth()
   const isInvitePage = window.location.pathname === '/invite'
   const isResetPasswordPage = window.location.pathname === '/reset-password'
-  const { theme, toggleTheme, setTheme } = useTheme()
-  const dark = theme === 'dark'
 
   const [activeTab, setActiveTab] = useState(() => {
+    const routeView = new URLSearchParams(window.location.search).get('view')
+    if (routeView && tabs.some((tab) => tab.label === routeView)) return routeView
     const savedTab =
       localStorage.getItem('nexora-active-tab') ??
       localStorage.getItem('devflow-active-tab')
@@ -94,14 +97,36 @@ export default function App() {
 
   const notify = useCallback((message: string) => setNotice(message), [])
   const workspace = useWorkspaceData(isLoadingAuth, user?.id, notify)
+  const navigateTab = useCallback((nextTab: string) => {
+    setActiveTab(nextTab)
+    const url = new URL(window.location.href)
+    if (nextTab === 'Overview') url.searchParams.delete('view')
+    else url.searchParams.set('view', nextTab)
+    if (workspace.activeProjectId) url.searchParams.set('project', workspace.activeProjectId)
+    window.history.pushState({}, '', `${url.pathname}${url.search}${url.hash}`)
+  }, [workspace.activeProjectId])
+  const navigateProject = useCallback((nextProjectId: string) => {
+    workspace.setActiveProjectId(nextProjectId)
+    const url = new URL(window.location.href)
+    url.searchParams.set('project', nextProjectId)
+    window.history.pushState({}, '', `${url.pathname}${url.search}${url.hash}`)
+  }, [workspace.setActiveProjectId])
   const projectId = workspace.activeProject?.id
   const task = useTaskData(projectId, notify)
   const sprint = useSprintData(projectId)
   const label = useLabelData(workspace.activeWorkspaceId, notify)
   const member = useWorkspaceMembers(workspace.activeWorkspaceId, notify)
 
+  useEffect(() => {
+    const routeProjectId = new URLSearchParams(window.location.search).get('project')
+    if (routeProjectId && workspace.projects.some((project) => project.id === routeProjectId) && workspace.activeProjectId !== routeProjectId) {
+      workspace.setActiveProjectId(routeProjectId)
+    }
+  }, [workspace.activeProjectId, workspace.projects, workspace.setActiveProjectId])
 
-  useRealtime(workspace.activeWorkspace?.id ?? null)
+
+  const isAuthenticated = !isLoadingAuth && Boolean(user?.id)
+  useRealtime(workspace.activeWorkspace?.id ?? null, isAuthenticated, user?.id)
   const presence = useWorkspacePresence(
     workspace.activeWorkspaceId,
   )
@@ -115,7 +140,7 @@ export default function App() {
     const wasActiveProject = workspace.activeProjectId === deletedProjectId
     workspace.removeProject(deletedProjectId)
     if (wasActiveProject) {
-      setActiveTab('Overview')
+      navigateTab('Overview')
       taskEditor.setEditingTask(null)
       taskEditor.closeCreateTaskModal()
     }
@@ -158,7 +183,7 @@ export default function App() {
     notify,
   )
 
-  const notificationData = useNotificationData(true)
+  const notificationData = useNotificationData(isLoadingAuth, user?.id)
   const [notificationsOpen, setNotificationsOpen] = useState(false)
   const notificationButtonRef = useRef<HTMLButtonElement>(null)
 
@@ -223,7 +248,7 @@ export default function App() {
       )
 
       if (selectedTask) {
-        setActiveTab('Board')
+        navigateTab('Board')
         taskEditor.openTaskEditor(selectedTask)
       } else {
         notify('Task is not available in the currently selected project')
@@ -239,6 +264,19 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem('nexora-active-tab', activeTab)
   }, [activeTab])
+
+  useEffect(() => {
+    const syncView = () => {
+      const routeView = new URLSearchParams(window.location.search).get('view')
+      setActiveTab(routeView && tabs.some((tab) => tab.label === routeView) ? routeView : 'Overview')
+      const routeProjectId = new URLSearchParams(window.location.search).get('project')
+      if (routeProjectId && workspace.projects.some((project) => project.id === routeProjectId)) {
+        workspace.setActiveProjectId(routeProjectId)
+      }
+    }
+    window.addEventListener('popstate', syncView)
+    return () => window.removeEventListener('popstate', syncView)
+  }, [workspace.projects, workspace.setActiveProjectId])
 
   useEffect(() => {
     if (!notice) return
@@ -340,7 +378,7 @@ export default function App() {
   if (isLoadingAuth) {
     return (
       <div
-        className={`${dark ? 'dark' : ''} grid min-h-screen place-items-center bg-canvas text-ink`}
+        className="dark grid min-h-screen place-items-center bg-canvas text-ink"
         role="status"
         aria-live="polite"
       >
@@ -351,7 +389,7 @@ export default function App() {
 
   if (isResetPasswordPage) {
     return (
-      <div className={`${dark ? 'dark' : ''} min-h-screen`}>
+      <div className="dark min-h-screen">
         <ResetPasswordPage />
       </div>
     )
@@ -360,7 +398,7 @@ export default function App() {
   if (!user) {
     if (window.location.pathname === '/') return <LandingPage />
     return (
-      <div className={`${dark ? 'dark' : ''} min-h-screen`}>
+      <div className="dark min-h-screen">
         <AuthPage
           initialMode={
             window.location.pathname === '/signup' ? 'signup' : 'login'
@@ -372,14 +410,14 @@ export default function App() {
 
   if (isInvitePage) {
     return (
-      <div className={`${dark ? 'dark' : ''} min-h-screen`}>
+      <div className="dark min-h-screen">
         <InvitePage user={user} />
       </div>
     )
   }
 
   return (
-    <div className={`${dark ? 'dark' : ''} app-shell min-h-screen bg-canvas text-ink`}>
+    <div className="dark app-shell min-h-screen bg-canvas text-ink">
       <div className="flex min-h-screen">
         <Sidebar
           workspaces={workspace.workspaces}
@@ -389,7 +427,7 @@ export default function App() {
           activeTab={activeTab}
           isLoading={workspace.isLoadingWorkspaces}
           onWorkspace={workspace.setActiveWorkspaceId}
-          onProject={workspace.setActiveProjectId}
+          onProject={navigateProject}
           canDeleteProjects={canInviteMembers}
           onDeleteProject={(id) => {
             const project = workspace.projects.find((item) => item.id === id)
@@ -401,19 +439,32 @@ export default function App() {
               ? setProjectModalOpen(true)
               : notify('Create a workspace first')
           }
-          onTab={setActiveTab}
+          onTab={navigateTab}
           onInbox={() => setNotificationsOpen(true)}
+          unreadCount={notificationData.unreadCount}
+          workspaceRole={workspace.activeWorkspace?.role}
+          onlineCount={presence.onlineCount}
+          memberCount={member.members.length}
+          userName={String(user.user_metadata?.full_name || user.email || 'Nexora member')}
+          userEmail={user.email ?? undefined}
+          userAvatarUrl={String(user.user_metadata?.avatar_url || user.user_metadata?.picture || '') || null}
+          onSignOut={() => void handleSignOut()}
         />
 
         <main className="min-w-0 flex-1">
           <AppHeader
             title={
-              workspace.activeProject?.name ??
-              workspace.activeWorkspace?.name ??
-              'Nexora'
+              ['List', 'Board', 'Calendar'].includes(activeTab)
+                ? workspace.activeProject?.name ?? activeTab
+                : activeTab
             }
             user={user}
-            dark={dark}
+            searchValue={task.search}
+            onSearch={(value) => {
+              task.setSearch(value)
+              if (value) navigateTab('List')
+            }}
+            onlineMembers={member.members.filter((item) => presence.onlineUserIds.has(item.id)).slice(0, 4)}
             canInviteMembers={canInviteMembers}
             hasActiveWorkspace={Boolean(workspace.activeWorkspace)}
             notificationsOpen={notificationsOpen}
@@ -422,6 +473,8 @@ export default function App() {
             unreadCount={notificationData.unreadCount}
             loadingNotifications={notificationData.loading}
             notificationsError={notificationData.error}
+            notificationsAuthLoading={notificationData.authLoading}
+            notificationsAuthenticated={notificationData.isAuthenticated}
             isMarkingAllRead={notificationData.isMarkingAllRead}
             markingNotificationIds={notificationData.markingNotificationIds}
             onOpenInvitesModal={() => setInvitesModalOpen(true)}
@@ -436,31 +489,24 @@ export default function App() {
             }
             onNotificationClick={handleNotificationClick}
             onCloseNotifications={closeNotifications}
-            onToggleTheme={toggleTheme}
             onSignOut={() => void handleSignOut()}
           />
 
           <div className="mx-auto max-w-[1200px] px-6 py-5 max-[680px]:px-4">
-            <nav
+            {['List', 'Board', 'Calendar'].includes(activeTab) && <nav
               className="flex gap-1 overflow-x-auto border-b border-line"
               aria-label="Project views"
             >
-              {tabs.map(({ label: tabLabel, icon: Icon }) => (
+              {viewTabs.map(({ label: tabLabel, icon: Icon }) => (
                 <button
                   type="button"
                   key={tabLabel}
                   aria-current={activeTab === tabLabel ? 'page' : undefined}
-                  onClick={() => setActiveTab(tabLabel)}
-                  className={`flex items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-semibold ${activeTab === tabLabel
-                    ? 'border-brand text-brand'
-                    : 'border-transparent text-quiet'
-                    }`}
-                >
-                  <Icon size={14} aria-hidden="true" />
-                  {tabLabel}
-                </button>
+                  onClick={() => navigateTab(tabLabel)}
+                  className={`flex items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-semibold ${activeTab === tabLabel ? 'border-brand text-brand' : 'border-transparent text-quiet'}`}
+                ><Icon size={14} aria-hidden="true" />{tabLabel}</button>
               ))}
-            </nav>
+            </nav>}
 
             {workspace.workspacesError && (
               <div className="mt-4">
@@ -530,6 +576,22 @@ export default function App() {
               />
             )}
 
+            {activeTab === 'My Tasks' && (
+              <section className="my-tasks-view">
+                <div className="task-view-heading"><div><p className="page-eyebrow">PERSONAL WORK</p><h2>My Tasks</h2><p>Open tasks assigned to you in the selected project.</p></div></div>
+                <TaskList
+                  tasks={task.allTasks.filter((item) => item.assignees.some((assignee) => assignee.id === user.id))}
+                  loading={task.isLoadingTasks}
+                  hasProject={Boolean(workspace.activeProject)}
+                  hasFilters={Boolean(task.search.trim()) || task.status !== 'ALL' || task.priority !== 'ALL' || task.dueDate !== 'ALL'}
+                  error={task.taskLoadError}
+                  onRetry={task.refreshTasks}
+                  onEdit={taskEditor.openTaskEditor}
+                  onActivity={(selectedTask) => taskEditor.openTaskEditor(selectedTask, 'activity')}
+                />
+              </section>
+            )}
+
             {activeTab === 'List' && workspace.activeProject && (
               <TaskPaginationBar
                 page={task.page}
@@ -584,7 +646,7 @@ export default function App() {
                   sprint.refresh()
                   task.refreshTasks()
                 }}
-                onOpenSprint={() => setActiveTab('Sprints')}
+                onOpenSprint={() => navigateTab('Sprints')}
                 onEditTask={taskEditor.openTaskEditor}
               />
             )}
@@ -603,14 +665,20 @@ export default function App() {
                   projects={workspace.projects}
                   activeProjectId={workspace.activeProjectId}
                   loading={task.isLoadingTasks || workspace.isLoadingProjects}
-                  onProject={workspace.setActiveProjectId}
+                  onProject={navigateProject}
                   onCreate={() => taskEditor.setTaskModalOpen(true)}
                   onNewProject={() =>
                     workspace.activeWorkspaceId
                       ? setProjectModalOpen(true)
                       : setWorkspaceModalOpen(true)
                   }
-                  onBoard={() => setActiveTab('Board')}
+                  onBoard={() => navigateTab('Board')}
+                  currentUserId={user.id}
+                  activeSprint={sprint.sprints.find((item) => item.status === 'ACTIVE')}
+                  notifications={notificationData.notifications}
+                  onNotificationClick={handleNotificationClick}
+                  onSprints={() => navigateTab('Sprints')}
+                  onOpenTask={(selectedTask) => taskEditor.openTaskEditor(selectedTask)}
                 />
               </>
             )}
@@ -626,14 +694,15 @@ export default function App() {
                 error={member.error}
                 updating={member.isUpdatingMember}
                 onRetry={() => void member.refreshMembers()}
+                canManageInvites={canInviteMembers}
+                onOpenInvite={() => setInviteModalOpen(true)}
+                onOpenInvites={() => setInvitesModalOpen(true)}
                 onRoleChange={changeMemberRole}
                 onRemove={removeWorkspaceMember}
               />
             )}
             {activeTab === 'Settings' && (
               <SettingsPage
-                theme={theme}
-                onTheme={setTheme}
                 email={user.email ?? ''}
                 workspaceName={workspace.activeWorkspace?.name}
                 role={workspace.activeWorkspace?.role}

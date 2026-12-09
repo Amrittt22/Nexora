@@ -65,6 +65,14 @@ It provides workspace-based collaboration with role-based access control, task m
 - Online workspace member presence and presence synchronization.
 - Reconnection handling that rejoins authorized workspace rooms and refreshes relevant data. REST APIs remain authoritative.
 
+### Frontend and UI
+
+- Consistent Nexora geometric brand mark across the application shell, landing page, and authentication screens.
+- Unified workspace switcher button with keyboard navigation, visible keyboard focus, and outside-click/Escape dismissal.
+- Sidebar account and header profile dropdowns with outside-click and Escape dismissal.
+- Shared workspace and project icons plus a reusable user avatar component. User avatars render an available image URL or use neutral initials. Profile picture upload and management are not available yet.
+- Responsive landing page in Nexora's deep navy and lime-green design direction.
+
 ### Engineering
 
 - Feature-oriented backend architecture.
@@ -77,6 +85,9 @@ It provides workspace-based collaboration with role-based access control, task m
 - Keyboard-operable modal dialogs with focus trapping, Escape-to-close, and focus restoration.
 - Retryable load errors and accessible loading announcements across key application sections.
 - Automated backend tests using Vitest and Supertest.
+- Frontend production build runs TypeScript project checks followed by Vite.
+- Frontend `npm test` runs 15 Node.js tests for notification authentication/session timing, request behavior, and request lifecycle coordination.
+- Production landing renders were inspected at desktop and narrow mobile widths. Authenticated dropdown interactions have not been verified in a live signed-in browser session.
 
 ## Technology Stack
 
@@ -551,15 +562,19 @@ Backend automated coverage includes authentication middleware, task and sprint s
 
 The backend test setup requires `backend/.env.test` to define `TEST_DATABASE_URL` for a local PostgreSQL database named `devflow_test`. Its guard rejects non-local hosts and other database names. Never use the production Supabase database for destructive tests. Do not run destructive reset commands against production.
 
+The frontend test script uses Node's built-in runner with `--experimental-strip-types` for three `.mjs` files; the latest run passed 15 tests. `frontend/vitest.config.ts` and a TypeScript timeline grouping test also exist, but frontend Vitest is not installed and that test is not included in `npm test`. These tests are not browser E2E coverage.
+
 **Project deletion verification:** the backend full suite passed with 99 tests across 12 files; focused project deletion and realtime checks passed with 18 tests; backend and frontend production builds passed; local database integrity checks passed. Manual project deletion was also exercised successfully. These results do not establish full product E2E coverage.
 
-No Playwright or Cypress browser E2E setup is currently configured, so authenticated multi-user deletion scenarios and live cross-client browser behavior have not been verified automatically. The frontend has a Vitest config and a timeline grouping test file, but no frontend test script or Vitest dependency is declared in `frontend/package.json`.
+No Playwright or Cypress browser E2E setup is currently configured, so authenticated multi-user deletion scenarios and live cross-client browser behavior have not been verified automatically.
 
 See [`docs/phase-3-manual-regression.md`](docs/phase-3-manual-regression.md) for responsive, theme, accessibility, collaboration, and failure-state checks.
 
 ## Roadmap
 
-**Immediate next milestone:** GitHub repository integration.
+**Next frontend feature:** Profile Picture Management, including Supabase Storage upload, replacement, removal, validation, ownership controls, and application-wide avatar refresh. This work is planned; upload functionality is not implemented. It is sequenced before Nexora Chat frontend development.
+
+**Immediate product integration milestone:** GitHub repository integration.
 
 **Implemented:** Authentication, workspaces, projects and permanent project deletion, task management, collaboration, notifications, sprint planning, project timeline, and realtime task/comment/notification/project/sprint/presence synchronization.
 
