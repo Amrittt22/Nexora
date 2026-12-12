@@ -2,7 +2,7 @@
 
 **A Full-Stack Project Management and Team Collaboration Platform**
 
-Nexora is a full-stack collaboration and project management platform for software teams. Teams can manage workspaces, projects, tasks, and sprints, collaborate through comments and notifications, and follow development progress through shared timelines and realtime updates.
+Nexora is a full-stack project management and team collaboration platform for software teams. Teams can manage workspaces, projects, tasks, and sprints, collaborate through comments and notifications, and follow development progress through shared timelines and realtime updates.
 
 It provides workspace-based collaboration with role-based access control, task management, comments, activity history, database-backed notifications, sprint planning, and a project timeline.
 
@@ -70,8 +70,17 @@ It provides workspace-based collaboration with role-based access control, task m
 - Consistent Nexora geometric brand mark across the application shell, landing page, and authentication screens.
 - Unified workspace switcher button with keyboard navigation, visible keyboard focus, and outside-click/Escape dismissal.
 - Sidebar account and header profile dropdowns with outside-click and Escape dismissal.
-- Shared workspace and project icons plus a reusable user avatar component. User avatars render an available image URL or use neutral initials. Profile picture upload and management are not available yet.
+- Shared workspace and project icons plus a reusable user avatar component. Workspace/member avatars remain associated with their respective users; they are separate from the signed-in user's profile picture.
 - Responsive landing page in Nexora's deep navy and lime-green design direction.
+
+### Profile and Account Management
+
+- Upload, replace, and remove the signed-in user's profile picture from Settings → Account.
+- JPG, PNG, and WebP files are supported, up to 2 MB. Browser validation checks declared MIME type and file size; it does not inspect image contents.
+- Supabase Storage keeps avatar objects in the public `avatars` bucket. Authenticated Storage operations are restricted by RLS to the user's own folder; public URLs are readable by anyone who has the URL.
+- PostgreSQL stores the avatar object path, not an arbitrary image URL.
+- Shared profile state keeps the Sidebar, Header, and Settings view in sync after profile changes.
+- Initials appear when no profile picture exists or an image fails to load. Loading, validation, upload, save, removal, and error states are handled in the account UI.
 
 ### Engineering
 
@@ -86,7 +95,7 @@ It provides workspace-based collaboration with role-based access control, task m
 - Retryable load errors and accessible loading announcements across key application sections.
 - Automated backend tests using Vitest and Supertest.
 - Frontend production build runs TypeScript project checks followed by Vite.
-- Frontend `npm test` runs 15 Node.js tests for notification authentication/session timing, request behavior, and request lifecycle coordination.
+- Frontend `npm test` runs Node.js tests for notification behavior and profile-picture file validation.
 - Production landing renders were inspected at desktop and narrow mobile widths. Authenticated dropdown interactions have not been verified in a live signed-in browser session.
 
 ## Technology Stack
@@ -95,6 +104,7 @@ It provides workspace-based collaboration with role-based access control, task m
 |---|---|
 | Frontend | React 18, TypeScript, Vite 6, Tailwind CSS |
 | Authentication | Supabase Auth |
+| Object storage | Supabase Storage (`avatars` public bucket) |
 | Backend | Node.js, Express.js 4, TypeScript, REST APIs, Socket.IO |
 | Validation | Zod |
 | Database | PostgreSQL through Supabase |
@@ -106,7 +116,7 @@ Redis is a planned infrastructure addition and is not currently integrated.
 
 ## Architecture
 
-The React frontend uses Supabase Auth for sessions, calls the Express REST API, and connects to the Socket.IO server for collaboration events. The backend verifies identity and workspace authorization before protected operations. Prisma persists application data in PostgreSQL. Notifications are database-backed; Socket.IO events notify user or workspace rooms and prompt clients to refresh authoritative REST data.
+The React frontend uses Supabase Auth for sessions, calls the Express REST API, and connects to the Socket.IO server for collaboration events. The backend verifies identity and workspace authorization before protected operations. Prisma persists application data in PostgreSQL. Supabase Storage serves profile pictures from the public `avatars` bucket; authenticated writes are restricted to each user's folder by Storage RLS. Notifications are database-backed; Socket.IO events notify user or workspace rooms and prompt clients to refresh authoritative REST data.
 
 Project deletion uses `DELETE /api/v1/projects/:projectId`. The backend checks the authenticated user's workspace membership and OWNER/ADMIN role, deletes the project in a Prisma transaction, and relies on the existing database relations to remove dependent project data. It emits `project:changed` with action `deleted` only after deletion succeeds. Workspace-owned labels and memberships are retained.
 
@@ -274,7 +284,12 @@ Nexora/
 │       │   ├── issues/          # placeholder
 │       │   ├── landing/
 │       │   ├── projects/        # placeholder
+│       │   ├── profile/
+│       │   │   ├── avatar.service.ts
+│       │   │   ├── avatar.validation.ts
+│       │   │   └── avatar.validation.test.mjs
 │       │   ├── settings/
+│       │   │   └── SettingsPage.tsx
 │       │   ├── sprints/
 │       │   ├── tasks/           # placeholder
 │       │   └── timeline/
@@ -471,6 +486,8 @@ The paginated task endpoint accepts `page`, `limit` (1–100), `sortBy` (`create
 | Method | Endpoint | Description |
 |---|---|---|
 | GET | `/api/v1/auth/me` | Get authenticated user |
+| PATCH | `/api/v1/auth/avatar` | Save the authenticated user's avatar object path |
+| DELETE | `/api/v1/auth/avatar` | Clear the authenticated user's avatar object path |
 
 ### Workspaces and Projects
 
@@ -562,9 +579,9 @@ Backend automated coverage includes authentication middleware, task and sprint s
 
 The backend test setup requires `backend/.env.test` to define `TEST_DATABASE_URL` for a local PostgreSQL database named `devflow_test`. Its guard rejects non-local hosts and other database names. Never use the production Supabase database for destructive tests. Do not run destructive reset commands against production.
 
-The frontend test script uses Node's built-in runner with `--experimental-strip-types` for three `.mjs` files; the latest run passed 15 tests. `frontend/vitest.config.ts` and a TypeScript timeline grouping test also exist, but frontend Vitest is not installed and that test is not included in `npm test`. These tests are not browser E2E coverage.
+The frontend `npm test` script uses Node's built-in runner with `--experimental-strip-types`; its latest run passed 23 tests, including profile-picture file validation. The frontend Vitest configuration is separate from this script. These tests are not browser E2E coverage.
 
-**Project deletion verification:** the backend full suite passed with 99 tests across 12 files; focused project deletion and realtime checks passed with 18 tests; backend and frontend production builds passed; local database integrity checks passed. Manual project deletion was also exercised successfully. These results do not establish full product E2E coverage.
+**Latest verification (December 12, 2026):** Frontend TypeScript compilation and production build passed; frontend `npm test` passed 23 tests; backend TypeScript build passed; backend tests passed 99 tests across 12 files; and `git diff --check` passed. The Vite/esbuild access-denied issue was caused by workspace filesystem sandbox restrictions during parent-directory traversal, not by the application or Vite configuration. Running the build outside that sandbox succeeded. These results do not establish full product browser E2E coverage.
 
 No Playwright or Cypress browser E2E setup is currently configured, so authenticated multi-user deletion scenarios and live cross-client browser behavior have not been verified automatically.
 
@@ -572,13 +589,11 @@ See [`docs/phase-3-manual-regression.md`](docs/phase-3-manual-regression.md) for
 
 ## Roadmap
 
-**Next frontend feature:** Profile Picture Management, including Supabase Storage upload, replacement, removal, validation, ownership controls, and application-wide avatar refresh. This work is planned; upload functionality is not implemented. It is sequenced before Nexora Chat frontend development.
+**Next feature:** Nexora Chat — Real-time team messaging. It is planned and not yet implemented.
 
-**Immediate product integration milestone:** GitHub repository integration.
+**Implemented:** Authentication, workspaces, projects and permanent project deletion, task management, collaboration, notifications, sprint planning, project timeline, profile picture management, and realtime task/comment/notification/project/sprint/presence synchronization.
 
-**Implemented:** Authentication, workspaces, projects and permanent project deletion, task management, collaboration, notifications, sprint planning, project timeline, and realtime task/comment/notification/project/sprint/presence synchronization.
-
-**Planned:** Email integration beyond existing workspace invitations, Google and GitHub OAuth, issue tracking, backend infrastructure, testing and reliability work, UI polish, Docker/CI/CD, and deployment. The non-AI scope targets December 31, 2026; AI remains in a separate roadmap.
+**Planned:** Google OAuth, GitHub OAuth, GitHub repository integration, email integration beyond existing workspace invitations, issue tracking, backend infrastructure improvements, testing and reliability work, UI polish, Docker/CI/CD, and deployment. The non-AI scope targets December 31, 2026; AI remains in a separate roadmap.
 
 See [`NEXORA_PLAN.md`](NEXORA_PLAN.md) for the detailed staged roadmap.
 

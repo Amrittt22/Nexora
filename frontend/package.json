@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
-    "test": "node --experimental-strip-types --test src/hooks/notificationDataController.test.mjs src/services/notificationSession.test.mjs src/services/notificationHttp.test.mjs"
+    "test": "node --experimental-strip-types --test src/hooks/notificationDataController.test.mjs src/services/notificationSession.test.mjs src/services/notificationHttp.test.mjs src/features/profile/avatar.validation.test.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.117.3",

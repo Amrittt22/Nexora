@@ -6,6 +6,7 @@ import type { TaskAssignee } from '../../app/types'
 import NotificationDropdown from '../notifications/NotificationDropdown'
 import { UserAvatar } from '../ui/EntityIcons'
 import { useDismissibleDetails } from '../../hooks/useDismissibleDetails'
+import { useAuth } from '../../features/auth/AuthContext'
 
 type AppHeaderProps = {
   title: string
@@ -64,7 +65,10 @@ export function AppHeader({
   onlineMembers,
   onSignOut,
 }: AppHeaderProps) {
-  const displayName = String(user.user_metadata?.full_name || user.email || 'Account')
+  const { profile } = useAuth()
+  const displayName = profile?.displayName?.trim()
+    || String(user.user_metadata?.full_name || user.user_metadata?.name || user.email || 'Account')
+  const avatarUrl = String(user.user_metadata?.avatar_url || user.user_metadata?.picture || '') || null
   const profileMenuRef = useDismissibleDetails()
   const notificationContainerRef = useRef<HTMLDivElement>(null)
 
@@ -174,15 +178,16 @@ export function AppHeader({
           <summary aria-label="Account menu">
             <UserAvatar
               name={displayName}
-              imageUrl={String(user.user_metadata?.avatar_url || user.user_metadata?.picture || '') || null}
+              avatarPath={profile?.avatarPath}
+              imageUrl={avatarUrl}
               size={29}
             />
             <span className="profile-label">{displayName}</span>
             <ChevronDown size={13} aria-hidden="true" />
           </summary>
           <div className="profile-dropdown">
-            <strong>{String(user.user_metadata?.full_name || 'Nexora member')}</strong>
-            <small>{user.email}</small>
+            <strong>{displayName || 'Nexora member'}</strong>
+            <small>{profile?.email || user.email}</small>
             <button type="button" onClick={onSignOut}>
               <LogOut size={14} aria-hidden="true" />
               Sign out

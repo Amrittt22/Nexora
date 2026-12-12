@@ -1,5 +1,6 @@
 import { Building2, FolderKanban } from 'lucide-react'
-
+import { useEffect, useState } from 'react'
+import { supabase } from '../../lib/supabase'
 type EntityIconProps = {
   size?: number
   className?: string
@@ -16,22 +17,36 @@ export function ProjectIcon({ size = 16, className }: EntityIconProps) {
 export function UserAvatar({
   name,
   imageUrl,
+  avatarPath,
   size = 32,
   className = '',
   title,
 }: {
   name: string
   imageUrl?: string | null
+  avatarPath?: string | null
   size?: number
   className?: string
   title?: string
 }) {
+  const [imageFailed, setImageFailed] = useState(false)
+
   const initials = name
     .split(/[\s@._-]+/)
     .filter(Boolean)
     .slice(0, 2)
     .map((part) => part[0]?.toUpperCase())
     .join('') || '?'
+
+  const resolvedImageUrl = avatarPath
+    ? supabase.storage
+        .from('avatars')
+        .getPublicUrl(avatarPath).data.publicUrl
+    : imageUrl
+
+  useEffect(() => {
+    setImageFailed(false)
+  }, [resolvedImageUrl])
 
   return (
     <span
@@ -40,7 +55,15 @@ export function UserAvatar({
       aria-hidden="true"
       title={title}
     >
-      {imageUrl ? <img src={imageUrl} alt="" /> : initials}
+      {resolvedImageUrl && !imageFailed ? (
+        <img
+          src={resolvedImageUrl}
+          alt=""
+          onError={() => setImageFailed(true)}
+        />
+      ) : (
+        initials
+      )}
     </span>
   )
 }

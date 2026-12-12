@@ -12,6 +12,18 @@ Nexora is a full-stack collaboration and project management platform for softwar
 - Protected backend APIs using verified Supabase access tokens.
 - Password recovery.
 
+### Profile and account management — complete
+
+- Added nullable `User.avatarPath` to the Prisma model and database through a migration. PostgreSQL stores the Supabase Storage object path.
+- Added authenticated `GET /api/v1/auth/me`, `PATCH /api/v1/auth/avatar`, and `DELETE /api/v1/auth/avatar` endpoints. Avatar mutations use the verified Supabase user identity and restrict paths to that user's folder and expected filename format.
+- Configured the public Supabase Storage `avatars` bucket with 2 MB size and JPEG, PNG, and WebP MIME restrictions. Authenticated Storage operations are restricted by RLS to the user's own folder; public object URLs remain readable to anyone who has the URL.
+- Implemented upload, replacement, and removal. New object paths are persisted before previous objects are cleaned up, and removal clears the database reference before Storage deletion.
+- Added shared profile state and refresh behavior, with Sidebar and Header integration and a Settings → Account interface.
+- Added browser-side MIME type and file-size validation, loading and error handling, initials fallback, and broken-image fallback. Validation does not inspect image bytes or prove that the declared MIME type matches the content.
+- Workspace/member avatars remain tied to their respective users and are distinct from the signed-in user's profile picture.
+
+**Verification recorded December 12, 2026:** Frontend TypeScript compilation and production build passed; frontend tests passed (23); backend TypeScript build passed; backend tests passed (99 tests across 12 files); and `git diff --check` passed. The Vite/esbuild access-denied error was caused by workspace filesystem sandbox restrictions during parent-directory traversal, not by Vite configuration; the production build passed when run outside that sandbox. No full browser E2E suite is configured.
+
 ### Workspaces and collaboration
 
 - Workspace creation and management.
@@ -65,7 +77,7 @@ Nexora is a full-stack collaboration and project management platform for softwar
 - Added shared workspace, project, and user avatar components. Avatar images render from available URLs; neutral initials are used when no image URL exists.
 - Integrated shared identity components across the sidebar, landing page, authentication screen, dashboard, task activity, and workspace member list.
 
-**Verification recorded December 10, 2026:** `npm run build` in `frontend` passed, including TypeScript compilation; `npm test` passed (15 tests); and `git diff --check` passed. Production landing renders were inspected at desktop and narrow mobile widths. Authenticated dropdown interactions were not verified in a live signed-in browser session. Vite reported a chunk-size warning. These checks do not represent full browser testing.
+**Verification recorded December 10, 2026:** `npm run build` in `frontend` passed, including TypeScript compilation; `npm test` passed (15 tests); and `git diff --check` passed. Production landing renders were inspected at desktop and narrow mobile widths. Authenticated dropdown interactions were not verified in a live signed-in browser session. Vite reported a chunk-size warning. These checks do not represent full browser testing. Updated profile-picture verification is recorded above.
 
 ### Reliability and architecture
 
@@ -87,66 +99,48 @@ These checks refer to the project deletion implementation and its current verifi
 
 Destructive integration tests must use the guarded local PostgreSQL database `devflow_test` only. The test configuration rejects non-local hosts and other database names. Never use Supabase production for destructive tests.
 
-## Remaining roadmap
+## Project completion tracker and remaining roadmap
 
-### Stage 1 — Remaining product features
+### Completed milestone
 
-1. **GitHub repository integration — immediate next milestone**
-   - Connect GitHub accounts and repositories to Nexora projects.
-   - Display repository commits.
-   - Display pull requests and their status.
-   - Link commits and pull requests to Nexora tasks.
-   - Show repository activity inside projects.
-   - Handle GitHub webhooks securely.
-2. **Email integration**
-   - Expand the existing workspace invitation email support with robust transactional delivery.
-   - Add notification emails and due-date reminders.
-3. **Google OAuth login through Supabase Auth.**
-4. **GitHub OAuth login through Supabase Auth.**
-5. **Issue tracking**
-   - Issue CRUD and lifecycle; status, priority, reporter, and assignee.
-   - Issue comments and activity, search and filtering.
-   - Link issues to projects and tasks with role-based authorization.
+- [x] **Profile Picture Management** — database avatar path, authenticated profile API, Supabase Storage upload/replacement/removal, shared profile state, Sidebar/Header and Settings integration, validation and fallbacks. Verification is recorded in Implemented product functionality above.
 
-### Stage 2 — Backend infrastructure
+### Stage 1 — Product features
 
-- Redis integration and appropriate caching.
-- API rate limiting.
-- Background job processing, retry and exponential backoff, failed-job handling, and a dead-letter queue.
-- Job priorities and concurrency controls.
-- Idempotency and recovery.
-- Scheduled jobs for due-date reminders.
+1. [ ] **Nexora Chat — Real-time Team Messaging (active next milestone; planned, not implemented)**
+   - Define chat architecture and data model.
+   - Add conversation creation and membership management.
+   - Implement direct messages and group conversations.
+   - Persist conversations and messages with PostgreSQL and Prisma.
+   - Deliver messages in real time using the existing Socket.IO infrastructure.
+   - Load message history with pagination.
+   - Track unread messages and read receipts.
+   - Add typing indicators and online presence where appropriate.
+   - Enforce conversation membership and message-level authorization on every operation and socket event.
+   - Cover persistence, authorization, delivery failures, reconnects, and concurrent membership changes with automated tests.
+   - Complete failure handling and final UI/responsive QA.
+   - Reuse existing authentication, workspace authorization, PostgreSQL, and Socket.IO; introduce no additional realtime service without a demonstrated need.
+2. [ ] Google OAuth login through Supabase Auth.
+3. [ ] GitHub OAuth login through Supabase Auth.
+4. [ ] GitHub repository integration: connect accounts and repositories, show commits and pull requests, link development activity to tasks, and process webhooks securely.
+5. [ ] Email integration beyond existing workspace invitations: robust transactional delivery, notification emails, and due-date reminders.
+6. [ ] Issue tracking: issue lifecycle, status, priority, reporter, assignee, comments, activity, search, filtering, and role-authorized links to projects and tasks.
 
-### Stage 3 — Testing and reliability
+### Stage 2 — Backend infrastructure improvements
 
-- Complete backend integration coverage.
-- Frontend automated tests.
-- Playwright E2E infrastructure and multi-user realtime testing.
-- OAuth and GitHub integration tests.
-- Background worker tests.
-- Security and authorization audit.
-- Performance testing.
-- Responsive and accessibility regression testing.
+7. [ ] Evaluate and add Redis, rate limiting, and background jobs where appropriate. Plan retries, exponential backoff, failed-job handling, dead-letter processing, priorities, concurrency, idempotency, recovery, and scheduled due-date reminders as the use cases justify them. Redis is not currently integrated.
 
-### Stage 4 — UI polish
+### Stage 3 — Testing, reliability, and security
 
-- **Profile Picture Management — planned next frontend feature, before Nexora Chat frontend development.** Integrate Supabase Storage; support upload, replacement, and removal; persist the avatar URL on the user profile (the current Prisma `User` model has no avatar field, so profile persistence must be implemented); validate file type and size; restrict uploads to the authenticated user's own picture; synchronize avatar changes throughout the app without logout; handle loading, upload failure, and image-loading fallback states; reuse the shared Avatar component. No upload capability is currently implemented.
-- Landing page redesign and a consistent design system.
-- Dashboard, workspace, and project screens.
-- Task, sprint, and issue screens.
-- Authentication, profile, and settings.
-- Complete loading, empty, and error states.
-- Light/dark theme refinement.
-- Mobile, tablet, and desktop refinement.
+8. [ ] Expand backend integration and frontend automated coverage; add Playwright browser E2E and multi-user realtime testing; test OAuth, repository integrations, and background workers; perform security/authorization, performance, responsive, and accessibility regression checks.
+
+### Stage 4 — UI polish and responsive QA
+
+9. [ ] Refine the landing page and design system; improve dashboard, workspace, project, task, sprint, issue, authentication, profile, and settings screens; complete loading, empty, and error states; refine light/dark themes and mobile, tablet, and desktop layouts.
 
 ### Stage 5 — Docker, CI/CD, and deployment
 
-- Frontend and backend Dockerfiles and Docker Compose.
-- GitHub Actions.
-- Production environment configuration and database migration process.
-- Deployment.
-- Logging and monitoring.
-- Final documentation and production verification.
+10. [ ] Add frontend and backend Dockerfiles and Docker Compose, GitHub Actions, production configuration and database migration processes, deployment, logging, monitoring, and final production verification.
 
 ## Related documentation
 

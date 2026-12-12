@@ -19,6 +19,7 @@ import type { Workspace } from '../../services/api.service'
 import { BrandMark } from '../brand/BrandMark'
 import { ProjectIcon, UserAvatar, WorkspaceIcon } from '../ui/EntityIcons'
 import { useDismissibleDetails } from '../../hooks/useDismissibleDetails'
+import { useAuth } from '../../features/auth/AuthContext'
 
 const navItems = [
   { label: 'Overview', icon: Home },
@@ -182,9 +183,6 @@ export function Sidebar({
   workspaceRole,
   onlineCount,
   memberCount,
-  userName,
-  userEmail,
-  userAvatarUrl,
   onSignOut,
 }: {
   workspaces: Workspace[]
@@ -205,12 +203,14 @@ export function Sidebar({
   workspaceRole?: string
   onlineCount: number
   memberCount: number
-  userName: string
-  userEmail?: string
-  userAvatarUrl?: string | null
   onSignOut: () => void
 }) {
   const accountMenuRef = useDismissibleDetails()
+  const { user, profile } = useAuth()
+  const userName = profile?.displayName?.trim()
+    || String(user?.user_metadata?.full_name || user?.user_metadata?.name || user?.email || 'Nexora member')
+  const userEmail = profile?.email || user?.email || undefined
+  const userAvatarUrl = String(user?.user_metadata?.avatar_url || user?.user_metadata?.picture || '') || null
 
   return (
     <aside className="app-sidebar sticky top-0 flex h-screen w-[232px] shrink-0 flex-col border-r border-line bg-panel px-3 py-4 max-[680px]:w-[60px] max-[680px]:px-2">
@@ -320,7 +320,7 @@ export function Sidebar({
 
       <div className="mt-auto space-y-2">
         <button type="button" onClick={onAddWorkspace} className="add-workspace-button flex w-full items-center gap-2 rounded-lg border border-line px-2.5 py-2 text-left text-[11px] font-semibold text-quiet hover:bg-canvas max-[680px]:justify-center max-[680px]:px-0" aria-label="Add workspace"><Users size={14} aria-hidden="true" /><span className="max-[680px]:hidden">Add workspace</span></button>
-        <details ref={accountMenuRef} className="sidebar-account"><summary aria-label="Account menu"><UserAvatar name={userName} imageUrl={userAvatarUrl} size={29}/><span className="sidebar-account-copy max-[680px]:hidden"><b>{userName}</b><small>{userEmail || 'Nexora member'}</small></span><ChevronDown size={13} aria-hidden="true"/></summary><div className="sidebar-account-menu"><b>{workspaceRole ? `${workspaceRole.toLowerCase()} · ${memberCount} members` : 'Account'}</b><button type="button" onClick={onSignOut}><LogOut size={14} aria-hidden="true"/>Sign out</button></div></details>
+        <details ref={accountMenuRef} className="sidebar-account"><summary aria-label="Account menu"><UserAvatar name={userName} avatarPath={profile?.avatarPath} imageUrl={userAvatarUrl} size={29}/><span className="sidebar-account-copy max-[680px]:hidden"><b>{userName}</b><small>{userEmail || 'Nexora member'}</small></span><ChevronDown size={13} aria-hidden="true"/></summary><div className="sidebar-account-menu"><b>{workspaceRole ? `${workspaceRole.toLowerCase()} · ${memberCount} members` : 'Account'}</b><button type="button" onClick={onSignOut}><LogOut size={14} aria-hidden="true"/>Sign out</button></div></details>
       </div>
     </aside>
   )

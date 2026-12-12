@@ -445,9 +445,6 @@ export default function App() {
           workspaceRole={workspace.activeWorkspace?.role}
           onlineCount={presence.onlineCount}
           memberCount={member.members.length}
-          userName={String(user.user_metadata?.full_name || user.email || 'Nexora member')}
-          userEmail={user.email ?? undefined}
-          userAvatarUrl={String(user.user_metadata?.avatar_url || user.user_metadata?.picture || '') || null}
           onSignOut={() => void handleSignOut()}
         />
 
@@ -706,6 +703,7 @@ export default function App() {
                 email={user.email ?? ''}
                 workspaceName={workspace.activeWorkspace?.name}
                 role={workspace.activeWorkspace?.role}
+                onNotify={notify}
               />
             )}
           </div>
